@@ -3,9 +3,13 @@ import {
   BIRYANI_CATEGORIES,
   CREW,
   ITEMS,
+  canEditWeekOrders,
   expectedRefundDate,
+  groupOrdersByPerson,
   officeDue,
   personRefund,
+  summarizeOrderProgress,
+  summarizeOrdersByItem,
   summarizeOrdersByWeek,
 } from "@/lib/feast";
 
@@ -54,5 +58,64 @@ describe("refund rules", () => {
         ["week-2", { people: 1, paid: 400, due: 160 }],
       ]),
     );
+  });
+});
+
+describe("order progress", () => {
+  it("allows only admins to edit submitted orders", () => {
+    expect(canEditWeekOrders(false, false)).toBe(true);
+    expect(canEditWeekOrders(true, false)).toBe(false);
+    expect(canEditWeekOrders(true, true)).toBe(true);
+  });
+
+  it("counts actual order rows without requiring every roster member to order", () => {
+    expect(summarizeOrderProgress([{ person: "Siva" }])).toEqual({
+      orderedPeople: 1,
+      biryaniCount: 1,
+    });
+
+    expect(
+      summarizeOrderProgress([{ person: "Siva" }, { person: "Mohan" }, { person: "Siva" }]),
+    ).toEqual({
+      orderedPeople: 2,
+      biryaniCount: 3,
+    });
+  });
+
+  it("groups only people with orders, in roster order, including added people", () => {
+    expect(
+      groupOrdersByPerson(
+        [
+          { person: "Mohan", item: "Kalmi" },
+          { person: "New teammate", item: "Veg Item" },
+          { person: "Mohan", item: "Chicken Dum" },
+        ],
+        ["Siva", "Mohan", "Mourya"],
+      ),
+    ).toEqual([
+      [
+        "Mohan",
+        [
+          { person: "Mohan", item: "Kalmi" },
+          { person: "Mohan", item: "Chicken Dum" },
+        ],
+      ],
+      ["New teammate", [{ person: "New teammate", item: "Veg Item" }]],
+    ]);
+  });
+
+  it("summarizes each biryani type and counts every order row", () => {
+    expect(
+      summarizeOrdersByItem([
+        { item: "Kalmi" },
+        { item: "Kalmi" },
+        { item: "Veg Item" },
+        { item: "Legacy special" },
+      ]),
+    ).toEqual([
+      { item: "Kalmi", label: "Chicken Kalmi Biryani", count: 2 },
+      { item: "Veg Item", label: "Vegetable Biryani", count: 1 },
+      { item: "Legacy special", label: "Legacy special", count: 1 },
+    ]);
   });
 });

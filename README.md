@@ -44,6 +44,10 @@ The browser also needs the existing `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLI
 
 The service-role key is loaded only inside authenticated server functions. Do not expose it to browser code or commit it to source control.
 
+## Order submission setup
+
+To enable the dashboard's **Submit order** action, first configure the existing team-member RLS policies, then review and run `supabase/sql/order_submission_setup.sql` manually in the Supabase SQL Editor. The script adds a submission timestamp to weeks and installs team-authorized RPCs and database triggers that lock a submitted week's orders for employees; administrators can edit and resubmit them. If the script was already applied, rerun the updated script to install this behavior. It is not a migration and is never executed by the application.
+
 ## Stack
 
 - TanStack Start and TanStack Router

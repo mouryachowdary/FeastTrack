@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useState, type FormEvent } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import {
   createEmployee,
@@ -27,6 +27,44 @@ function formatTime(value: string | null) {
     : "Not recorded (open or interrupted)";
 }
 
+type EmployeeCreateForm = {
+  email: string;
+  fullName: string;
+  initialPassword: string;
+};
+
+const employeeFormDraftKey = "feasttrack.employee-create-draft";
+
+function readEmployeeFormDraft(): {
+  values: Pick<EmployeeCreateForm, "email" | "fullName">;
+  error: unknown | null;
+} {
+  const emptyDraft = { email: "", fullName: "" };
+  if (typeof window === "undefined") return { values: emptyDraft, error: null };
+
+  try {
+    const storedDraft = window.sessionStorage.getItem(employeeFormDraftKey);
+    if (!storedDraft) return { values: emptyDraft, error: null };
+
+    const parsed: unknown = JSON.parse(storedDraft);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      throw new Error("Saved employee form draft is invalid");
+    }
+
+    const draft = parsed as Record<string, unknown>;
+    if (typeof draft["email"] !== "string" || typeof draft["fullName"] !== "string") {
+      throw new Error("Saved employee form draft is incomplete");
+    }
+
+    return {
+      values: { email: draft["email"], fullName: draft["fullName"] },
+      error: null,
+    };
+  } catch (error) {
+    return { values: emptyDraft, error };
+  }
+}
+
 export function EmployeeManagement() {
   const [employees, setEmployees] = useState<EmployeeAccount[]>([]);
   const [activity, setActivity] = useState<EmployeeActivity[]>([]);
@@ -39,11 +77,41 @@ export function EmployeeManagement() {
   const [editedNames, setEditedNames] = useState<Record<string, string>>({});
   const [passwordTargetUserId, setPasswordTargetUserId] = useState("");
   const [passwordFields, setPasswordFields] = useState({ newPassword: "", confirmPassword: "" });
-  const [form, setForm] = useState({
-    email: "",
-    fullName: "",
+  const [employeeFormDraft] = useState(readEmployeeFormDraft);
+  const [form, setForm] = useState<EmployeeCreateForm>(() => ({
+    ...employeeFormDraft.values,
     initialPassword: "",
-  });
+  }));
+  const hasReportedDraftStorageError = useRef(false);
+
+  useEffect(() => {
+    if (employeeFormDraft.error) {
+      console.error("Could not restore employee form draft", employeeFormDraft.error);
+      toast.error("Couldn't restore the employee name and email. Please re-enter them.");
+      hasReportedDraftStorageError.current = true;
+    }
+  }, [employeeFormDraft.error]);
+
+  function saveEmployeeFormDraft(values: Pick<EmployeeCreateForm, "email" | "fullName">) {
+    try {
+      window.sessionStorage.setItem(employeeFormDraftKey, JSON.stringify(values));
+      hasReportedDraftStorageError.current = false;
+    } catch (error) {
+      console.error("Could not save employee form draft", error);
+      if (!hasReportedDraftStorageError.current) {
+        toast.error("This tab couldn't save your name and email draft.");
+        hasReportedDraftStorageError.current = true;
+      }
+    }
+  }
+
+  function updateCreateForm(field: keyof EmployeeCreateForm, value: string) {
+    const next = { ...form, [field]: value };
+    setForm(next);
+    if (field === "initialPassword") return;
+
+    saveEmployeeFormDraft({ email: next.email, fullName: next.fullName });
+  }
 
   const loadEmployees = useCallback(async () => {
     setIsLoadingEmployees(true);
@@ -87,6 +155,7 @@ export function EmployeeManagement() {
       await createEmployee({ data: form });
       toast.success("Employee account created.");
       setForm({ email: "", fullName: "", initialPassword: "" });
+      saveEmployeeFormDraft({ email: "", fullName: "" });
       await loadEmployees();
     } catch (error) {
       console.error("Could not create employee account", error);
@@ -220,7 +289,7 @@ export function EmployeeManagement() {
           autoComplete="name"
           maxLength={150}
           value={form.fullName}
-          onChange={(event) => setForm({ ...form, fullName: event.target.value })}
+          onChange={(event) => updateCreateForm("fullName", event.target.value)}
           disabled={isSubmitting}
           required
         />
@@ -230,7 +299,7 @@ export function EmployeeManagement() {
           autoComplete="email"
           maxLength={254}
           value={form.email}
-          onChange={(event) => setForm({ ...form, email: event.target.value })}
+          onChange={(event) => updateCreateForm("email", event.target.value)}
           disabled={isSubmitting}
           required
         />
@@ -241,13 +310,16 @@ export function EmployeeManagement() {
           minLength={8}
           maxLength={14}
           value={form.initialPassword}
-          onChange={(event) => setForm({ ...form, initialPassword: event.target.value })}
+          onChange={(event) => updateCreateForm("initialPassword", event.target.value)}
           disabled={isSubmitting}
           required
         />
         <Button type="submit" disabled={isSubmitting}>
           {isSubmitting ? "Creating…" : "Create employee"}
         </Button>
+        <p className="text-xs text-muted-foreground sm:col-span-2 lg:col-span-4">
+          Name and email drafts stay in this tab if the app reloads. Passwords are never saved.
+        </p>
       </form>
 
       <h3 className="mt-8 font-display text-3xl">Accounts</h3>

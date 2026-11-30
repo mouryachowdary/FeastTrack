@@ -212,3 +212,32 @@ describe("employee password updates", () => {
     );
   });
 });
+
+describe("employee creation form draft", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.sessionStorage.clear();
+    mocks.listEmployees.mockResolvedValue([]);
+    mocks.listEmployeeActivity.mockResolvedValue([]);
+  });
+
+  it("restores the full name and email after remount without saving the password", async () => {
+    const firstRender = render(<EmployeeManagement />);
+    fireEvent.change(await screen.findByPlaceholderText("Full name"), {
+      target: { value: "Alex Example" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("Actual email address"), {
+      target: { value: "alex@example.test" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("Initial password (8–14 characters)"), {
+      target: { value: "testpass12" },
+    });
+
+    firstRender.unmount();
+    render(<EmployeeManagement />);
+
+    expect(await screen.findByPlaceholderText("Full name")).toHaveValue("Alex Example");
+    expect(screen.getByPlaceholderText("Actual email address")).toHaveValue("alex@example.test");
+    expect(screen.getByPlaceholderText("Initial password (8–14 characters)")).toHaveValue("");
+  });
+});

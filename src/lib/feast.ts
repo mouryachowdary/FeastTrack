@@ -63,6 +63,54 @@ export const CREW = [
 
 export type Order = { person: string; item: string; amount_paid: number };
 export type WeekOrderSummary = { people: number; paid: number; due: number };
+export type OrderProgressSummary = { orderedPeople: number; biryaniCount: number };
+export type BiryaniOrderSummary = { item: string; label: string; count: number };
+
+export function canEditWeekOrders(isSubmitted: boolean, isAdmin: boolean): boolean {
+  return !isSubmitted || isAdmin;
+}
+
+export function summarizeOrderProgress(
+  orders: readonly Pick<Order, "person">[],
+): OrderProgressSummary {
+  return {
+    orderedPeople: new Set(orders.map((order) => order.person)).size,
+    biryaniCount: orders.length,
+  };
+}
+
+export function groupOrdersByPerson<T extends Pick<Order, "person">>(
+  orders: readonly T[],
+  roster: readonly string[] = [],
+): [string, T[]][] {
+  const grouped = new Map<string, T[]>();
+  for (const order of orders) {
+    const personOrders = grouped.get(order.person) ?? [];
+    personOrders.push(order);
+    grouped.set(order.person, personOrders);
+  }
+
+  const rosterPeople = roster.filter((person) => grouped.has(person));
+  const additionalPeople = Array.from(grouped.keys()).filter((person) => !roster.includes(person));
+  return [...rosterPeople, ...additionalPeople].flatMap((person) => {
+    const personOrders = grouped.get(person);
+    return personOrders ? [[person, personOrders]] : [];
+  });
+}
+
+export function summarizeOrdersByItem(
+  orders: readonly Pick<Order, "item">[],
+): BiryaniOrderSummary[] {
+  const counts = new Map<string, number>();
+  for (const order of orders) {
+    counts.set(order.item, (counts.get(order.item) ?? 0) + 1);
+  }
+  return Array.from(counts, ([item, count]) => ({
+    item,
+    label: ITEMS.find((choice) => choice.value === item)?.label ?? item,
+    count,
+  }));
+}
 
 export function summarizeOrdersByWeek(orders: (Order & { week_id: string })[]) {
   const summaries = new Map<string, WeekOrderSummary>();

@@ -6,6 +6,7 @@ import { ArrowRight, Eye, EyeOff, Mail, UtensilsCrossed } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { signInErrorMessage } from "@/lib/auth-errors";
 import { recordEmployeeLogin } from "@/lib/employee-auth.functions";
 import { EMPLOYEE_ACTIVITY_SESSION_KEY } from "@/lib/employee-activity";
 
@@ -72,7 +73,7 @@ function AuthPage() {
         password,
       });
       if (error) {
-        toast.error(error.message);
+        toast.error(signInErrorMessage(error));
       } else {
         try {
           const activity = await recordEmployeeLogin();
@@ -84,7 +85,7 @@ function AuthPage() {
       }
     } catch (error) {
       console.error("Email sign-in failed", error);
-      toast.error("Unable to sign in right now. Please try again.");
+      toast.error(signInErrorMessage(error));
     } finally {
       setIsLoading(false);
     }
