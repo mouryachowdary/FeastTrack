@@ -57,6 +57,7 @@ function Index() {
   const [isCreatingWeek, setIsCreatingWeek] = useState(false);
   const [isAddingOrder, setIsAddingOrder] = useState(false);
   const [isSubmittingWeek, setIsSubmittingWeek] = useState(false);
+  const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: feastKey });
   const submissionQuery = useQuery({
     queryKey: ["week-order-submission", weekId],
@@ -85,6 +86,10 @@ function Index() {
   useEffect(() => {
     if (data && !data.weeks.find((w) => w.id === weekId) && data.weeks[0]) setWeekId(data.weeks[0].id);
   }, [data, weekId]);
+
+  useEffect(() => {
+    setEditingOrderId(null);
+  }, [weekId]);
 
   const [form, setForm] = useState({ person: CREW[0]!, item: ITEMS[0]!.value, amount: "200" });
   const [newDate, setNewDate] = useState(nextThursday());
@@ -302,38 +307,65 @@ function Index() {
                                 ({menuItem.category})
                               </span>
                             )}
-                            <select
-                              aria-label={`Change biryani for ${o.person}`}
-                              className="ml-2 rounded-md border border-input bg-card px-2 py-1"
-                              defaultValue={o.item}
-                              disabled={!canEditOrders}
-                              onChange={(e) => {
-                                const pr = week.prices?.[e.target.value];
-                                run(
-                                  supabase
-                                    .from("orders")
-                                    .update(
-                                      pr != null
-                                        ? { item: e.target.value, amount_paid: pr }
-                                        : { item: e.target.value },
-                                    )
-                                    .eq("id", o.id),
-                                );
-                              }}
-                            >
-                              {!ITEMS.some((item) => item.value === o.item) && (
-                                <option value={o.item}>{o.item} (legacy)</option>
-                              )}
-                              {BIRYANI_CATEGORIES.map((category) => (
-                                <optgroup key={category.label} label={category.label}>
-                                  {category.items.map((item) => (
-                                    <option key={item.value} value={item.value}>
-                                      {item.label}
-                                    </option>
-                                  ))}
-                                </optgroup>
-                              ))}
-                            </select>
+                            {canEditOrders && (
+                              editingOrderId === o.id ? (
+                                <>
+                                  <select
+                                    aria-label={`Choose biryani for ${o.person}`}
+                                    className="ml-2 rounded-md border border-input bg-card px-2 py-1"
+                                    value={o.item}
+                                    onChange={(e) => {
+                                      const item = e.target.value;
+                                      const price = week.prices?.[item];
+                                      void run(
+                                        supabase
+                                          .from("orders")
+                                          .update(
+                                            price != null
+                                              ? { item, amount_paid: price }
+                                              : { item },
+                                          )
+                                          .eq("id", o.id),
+                                      ).then((saved) => {
+                                        if (saved) setEditingOrderId(null);
+                                      });
+                                    }}
+                                  >
+                                    {!ITEMS.some((item) => item.value === o.item) && (
+                                      <option value={o.item}>{o.item} (legacy)</option>
+                                    )}
+                                    {BIRYANI_CATEGORIES.map((category) => (
+                                      <optgroup key={category.label} label={category.label}>
+                                        {category.items.map((item) => (
+                                          <option key={item.value} value={item.value}>
+                                            {item.label}
+                                          </option>
+                                        ))}
+                                      </optgroup>
+                                    ))}
+                                  </select>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    className="ml-2"
+                                    onClick={() => setEditingOrderId(null)}
+                                  >
+                                    Cancel
+                                  </Button>
+                                </>
+                              ) : (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  className="ml-2"
+                                  onClick={() => setEditingOrderId(o.id)}
+                                >
+                                  Change
+                                </Button>
+                              )
+                            )}
                           </td>
                           <td className="px-4 py-2">
                             <Input
