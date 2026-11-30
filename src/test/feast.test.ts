@@ -6,6 +6,7 @@ import {
   canEditWeekOrders,
   expectedRefundDate,
   groupOrdersByPerson,
+  isThursdayDate,
   officeDue,
   personRefund,
   summarizeOrderProgress,
@@ -62,6 +63,13 @@ describe("refund rules", () => {
 });
 
 describe("order progress", () => {
+  it("accepts only valid Thursday dates", () => {
+    expect(isThursdayDate("2026-11-26")).toBe(true);
+    expect(isThursdayDate("2026-11-25")).toBe(false);
+    expect(isThursdayDate("2026-02-31")).toBe(false);
+    expect(isThursdayDate("")).toBe(false);
+  });
+
   it("allows only admins to edit submitted orders", () => {
     expect(canEditWeekOrders(false, false)).toBe(true);
     expect(canEditWeekOrders(true, false)).toBe(false);

@@ -70,6 +70,15 @@ export function canEditWeekOrders(isSubmitted: boolean, isAdmin: boolean): boole
   return !isSubmitted || isAdmin;
 }
 
+export function isThursdayDate(date: string): boolean {
+  const parsed = new Date(`${date}T00:00:00Z`);
+  return (
+    !Number.isNaN(parsed.getTime()) &&
+    parsed.toISOString().slice(0, 10) === date &&
+    parsed.getUTCDay() === 4
+  );
+}
+
 export function summarizeOrderProgress(
   orders: readonly Pick<Order, "person">[],
 ): OrderProgressSummary {

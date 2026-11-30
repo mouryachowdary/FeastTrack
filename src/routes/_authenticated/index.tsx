@@ -16,6 +16,7 @@ import {
   expectedRefundDate,
   fmtDate,
   groupOrdersByPerson,
+  isThursdayDate,
   officeDue,
   personRefund,
   rs,
@@ -93,6 +94,7 @@ function Index() {
 
   const [form, setForm] = useState({ person: CREW[0]!, item: ITEMS[0]!.value, amount: "200" });
   const [newDate, setNewDate] = useState(nextThursday());
+  const isNewDateThursday = isThursdayDate(newDate);
 
   if (isLoading) return <Shell><p className="text-muted-foreground">Loading…</p></Shell>;
   if (error || !data) return <Shell><p className="text-destructive">Couldn't load orders. Try refreshing.</p></Shell>;
@@ -119,6 +121,10 @@ function Index() {
 
   async function createWeek() {
     if (isCreatingWeek) return;
+    if (!isNewDateThursday) {
+      toast.error("Choose a Thursday to add a new week.");
+      return;
+    }
     setIsCreatingWeek(true);
     try {
       const { data: newWeek, error } = await supabase
@@ -193,11 +199,26 @@ function Index() {
             {data.weeks.map((w) => <option key={w.id} value={w.id}>{fmtDate(w.order_date)}</option>)}
           </select>
         </label>
-        <div className="ml-auto flex items-end gap-2">
-          <Input type="date" value={newDate} onChange={(e) => setNewDate(e.target.value)} className="w-auto bg-card" />
-          <Button onClick={() => void createWeek()} disabled={isCreatingWeek}>
+        <div className="ml-auto flex flex-wrap items-end gap-2">
+          <label className="text-sm">
+            <span className="mb-1 block font-mono text-xs uppercase text-muted-foreground">New Thursday</span>
+            <Input
+              type="date"
+              value={newDate}
+              onChange={(e) => setNewDate(e.target.value)}
+              className="w-auto bg-card"
+              aria-invalid={!isNewDateThursday}
+              aria-describedby={isNewDateThursday ? undefined : "new-week-date-warning"}
+            />
+          </label>
+          <Button onClick={() => void createWeek()} disabled={isCreatingWeek || !isNewDateThursday}>
             {isCreatingWeek ? "Adding…" : "+ New Thursday"}
           </Button>
+          {!isNewDateThursday && (
+            <p id="new-week-date-warning" className="w-full text-right text-sm text-destructive" role="alert">
+              Choose a Thursday. Other weekdays cannot be added.
+            </p>
+          )}
         </div>
       </section>
 
