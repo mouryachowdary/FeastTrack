@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => {
     ),
     createEmployee: vi.fn(),
     sendEmployeePasswordReset: vi.fn(),
+    updateEmployeePassword: vi.fn(),
     setEmployeeAccess: vi.fn(),
     updateEmployeeProfile: vi.fn(),
     updateEmployeeRole: vi.fn(),
@@ -95,6 +96,7 @@ describe("employee login activity filter", () => {
       expect(activityTable().getByText("first@example.com")).toBeInTheDocument();
       expect(activityTable().getByText("second@example.com")).toBeInTheDocument();
     });
+
     expect(screen.getByRole("option", { name: "All employees" })).toHaveValue("");
     expect(mocks.listEmployeeActivity).toHaveBeenCalledWith({
       data: { userId: undefined },
@@ -161,5 +163,52 @@ describe("employee login activity filter", () => {
 
     await screen.findByText("No recorded login sessions.");
     expect(activityTable().getByText("No recorded login sessions.")).toBeInTheDocument();
+  });
+});
+
+describe("employee password updates", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.listEmployees.mockResolvedValue(duplicateNameEmployees);
+    mocks.listEmployeeActivity.mockResolvedValue([]);
+    mocks.updateEmployeePassword.mockResolvedValue({ updated: true });
+  });
+
+  it("requires matching confirmation before sending the selected employee credentials", async () => {
+    const employee = duplicateNameEmployees[0]!;
+    render(<EmployeeManagement />);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: `Set password for ${employee.email}` }),
+    );
+
+    const newPassword = screen.getByLabelText(`New password for ${employee.email}`);
+    const confirmPassword = screen.getByLabelText(`Confirm password for ${employee.email}`);
+    expect(newPassword).toHaveProperty("minLength", 12);
+    expect(newPassword).toHaveProperty("maxLength", 72);
+    expect(confirmPassword).toHaveProperty("minLength", 12);
+    expect(confirmPassword).toHaveProperty("maxLength", 72);
+
+    fireEvent.change(newPassword, { target: { value: "A-longer-password-12" } });
+    fireEvent.change(confirmPassword, { target: { value: "differentpass" } });
+    fireEvent.click(screen.getByRole("button", { name: "Update password" }));
+    expect(mocks.updateEmployeePassword).not.toHaveBeenCalled();
+
+    fireEvent.change(confirmPassword, { target: { value: "A-longer-password-12" } });
+    fireEvent.click(screen.getByRole("button", { name: "Update password" }));
+
+    await waitFor(() =>
+      expect(mocks.updateEmployeePassword).toHaveBeenCalledWith({
+        data: {
+          userId: employee.id,
+          email: employee.email,
+          newPassword: "A-longer-password-12",
+          confirmPassword: "A-longer-password-12",
+        },
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByLabelText(`New password for ${employee.email}`)).not.toBeInTheDocument(),
+    );
   });
 });

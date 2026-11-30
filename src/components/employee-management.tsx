@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Fragment, useCallback, useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import {
   createEmployee,
@@ -6,6 +6,7 @@ import {
   listEmployees,
   sendEmployeePasswordReset,
   setEmployeeAccess,
+  updateEmployeePassword,
   updateEmployeeProfile,
   updateEmployeeRole,
   type EmployeeAccount,
@@ -37,6 +38,8 @@ export function EmployeeManagement() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [busyUserId, setBusyUserId] = useState("");
   const [editedNames, setEditedNames] = useState<Record<string, string>>({});
+  const [passwordTargetUserId, setPasswordTargetUserId] = useState("");
+  const [passwordFields, setPasswordFields] = useState({ newPassword: "", confirmPassword: "" });
   const [form, setForm] = useState({
     email: "",
     fullName: "",
@@ -159,6 +162,53 @@ export function EmployeeManagement() {
     }
   }
 
+  function togglePasswordUpdate(employee: EmployeeAccount) {
+    if (passwordTargetUserId === employee.id) {
+      setPasswordTargetUserId("");
+      setPasswordFields({ newPassword: "", confirmPassword: "" });
+      return;
+    }
+
+    setPasswordTargetUserId(employee.id);
+    setPasswordFields({ newPassword: "", confirmPassword: "" });
+  }
+
+  async function submitPasswordUpdate(
+    event: FormEvent<HTMLFormElement>,
+    employee: EmployeeAccount,
+  ) {
+    event.preventDefault();
+    if (busyUserId) return;
+    if (passwordFields.newPassword.length < 12 || passwordFields.newPassword.length > 72) {
+      toast.error("Password must be between 12 and 72 characters.");
+      return;
+    }
+    if (passwordFields.newPassword !== passwordFields.confirmPassword) {
+      toast.error("Passwords do not match.");
+      return;
+    }
+
+    setBusyUserId(employee.id);
+    try {
+      await updateEmployeePassword({
+        data: {
+          userId: employee.id,
+          email: employee.email,
+          newPassword: passwordFields.newPassword,
+          confirmPassword: passwordFields.confirmPassword,
+        },
+      });
+      toast.success("Employee password updated.");
+      setPasswordTargetUserId("");
+      setPasswordFields({ newPassword: "", confirmPassword: "" });
+    } catch (error) {
+      console.error("Could not update employee password", error);
+      toast.error(errorMessage(error));
+    } finally {
+      setBusyUserId("");
+    }
+  }
+
   return (
     <section
       id="employee-management"
@@ -231,88 +281,161 @@ export function EmployeeManagement() {
             </thead>
             <tbody>
               {employees.map((employee) => (
-                <tr key={employee.id} className="border-t border-border">
-                  <td className="px-3 py-3">
-                    <div className="flex items-center gap-2">
-                      <Input
-                        aria-label={`Full name for ${employee.email}`}
-                        className="min-w-36"
-                        maxLength={150}
-                        value={editedNames[employee.id] ?? employee.fullName}
-                        onChange={(event) =>
-                          setEditedNames((current) => ({
-                            ...current,
-                            [employee.id]: event.target.value,
-                          }))
-                        }
-                        disabled={busyUserId === employee.id}
-                      />
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={
-                          busyUserId === employee.id ||
-                          !(editedNames[employee.id] ?? employee.fullName).trim() ||
-                          (editedNames[employee.id] ?? employee.fullName).trim() ===
-                            employee.fullName
-                        }
-                        onClick={() => void saveName(employee)}
-                      >
-                        Save
-                      </Button>
-                    </div>
-                  </td>
-                  <td className="px-3 py-3">{employee.email || "Email unavailable"}</td>
-                  <td className="px-3 py-3">
-                    <select
-                      aria-label={`Role for ${employee.fullName || employee.email}`}
-                      className="h-9 rounded-md border border-input bg-card px-2"
-                      value={employee.role}
-                      disabled={
-                        busyUserId === employee.id || !["admin", "employee"].includes(employee.role)
-                      }
-                      onChange={(event) => {
-                        if (event.target.value === "admin" || event.target.value === "employee") {
-                          void changeRole(employee, event.target.value);
-                        }
-                      }}
-                    >
-                      <option value="employee">Employee</option>
-                      <option value="admin">Admin</option>
-                    </select>
-                  </td>
-                  <td className="px-3 py-3">{formatTime(employee.createdAt)}</td>
-                  <td className="px-3 py-3">{employee.active ? "Active" : "Deactivated"}</td>
-                  <td className="px-3 py-3">
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={
-                          !employee.email ||
-                          busyUserId === employee.id ||
-                          busyUserId === employee.email
-                        }
-                        onClick={() => void resetPassword(employee.email)}
-                      >
-                        Reset password
-                      </Button>
-                      {employee.role === "employee" && (
+                <Fragment key={employee.id}>
+                  <tr className="border-t border-border">
+                    <td className="px-3 py-3">
+                      <div className="flex items-center gap-2">
+                        <Input
+                          aria-label={`Full name for ${employee.email}`}
+                          className="min-w-36"
+                          maxLength={150}
+                          value={editedNames[employee.id] ?? employee.fullName}
+                          onChange={(event) =>
+                            setEditedNames((current) => ({
+                              ...current,
+                              [employee.id]: event.target.value,
+                            }))
+                          }
+                          disabled={busyUserId === employee.id}
+                        />
                         <Button
                           type="button"
                           size="sm"
                           variant="outline"
-                          disabled={busyUserId === employee.id}
-                          onClick={() => void changeAccess(employee)}
+                          disabled={
+                            busyUserId === employee.id ||
+                            !(editedNames[employee.id] ?? employee.fullName).trim() ||
+                            (editedNames[employee.id] ?? employee.fullName).trim() ===
+                              employee.fullName
+                          }
+                          onClick={() => void saveName(employee)}
                         >
-                          {employee.active ? "Deactivate" : "Reactivate"}
+                          Save
                         </Button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
+                      </div>
+                    </td>
+                    <td className="px-3 py-3">{employee.email || "Email unavailable"}</td>
+                    <td className="px-3 py-3">
+                      <select
+                        aria-label={`Role for ${employee.fullName || employee.email}`}
+                        className="h-9 rounded-md border border-input bg-card px-2"
+                        value={employee.role}
+                        disabled={
+                          busyUserId === employee.id ||
+                          !["admin", "employee"].includes(employee.role)
+                        }
+                        onChange={(event) => {
+                          if (event.target.value === "admin" || event.target.value === "employee") {
+                            void changeRole(employee, event.target.value);
+                          }
+                        }}
+                      >
+                        <option value="employee">Employee</option>
+                        <option value="admin">Admin</option>
+                      </select>
+                    </td>
+                    <td className="px-3 py-3">{formatTime(employee.createdAt)}</td>
+                    <td className="px-3 py-3">{employee.active ? "Active" : "Deactivated"}</td>
+                    <td className="px-3 py-3">
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={
+                            !employee.email ||
+                            busyUserId === employee.id ||
+                            busyUserId === employee.email
+                          }
+                          onClick={() => void resetPassword(employee.email)}
+                        >
+                          Reset password
+                        </Button>
+                        {employee.role === "employee" && (
+                          <>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              aria-label={
+                                passwordTargetUserId === employee.id
+                                  ? `Cancel password update for ${employee.email}`
+                                  : `Set password for ${employee.email}`
+                              }
+                              disabled={
+                                !employee.email ||
+                                (Boolean(busyUserId) && busyUserId !== employee.id)
+                              }
+                              onClick={() => togglePasswordUpdate(employee)}
+                            >
+                              {passwordTargetUserId === employee.id ? "Cancel" : "Set password"}
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={busyUserId === employee.id}
+                              onClick={() => void changeAccess(employee)}
+                            >
+                              {employee.active ? "Deactivate" : "Reactivate"}
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                  {passwordTargetUserId === employee.id && (
+                    <tr className="border-t border-border bg-muted/30">
+                      <td colSpan={6} className="px-3 py-4">
+                        <form
+                          className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
+                          onSubmit={(event) => void submitPasswordUpdate(event, employee)}
+                        >
+                          <Input
+                            type="password"
+                            aria-label={`New password for ${employee.email}`}
+                            placeholder="New password (12–72 characters)"
+                            autoComplete="new-password"
+                            minLength={12}
+                            maxLength={72}
+                            value={passwordFields.newPassword}
+                            onChange={(event) =>
+                              setPasswordFields((current) => ({
+                                ...current,
+                                newPassword: event.target.value,
+                              }))
+                            }
+                            disabled={busyUserId === employee.id}
+                            required
+                          />
+                          <Input
+                            type="password"
+                            aria-label={`Confirm password for ${employee.email}`}
+                            placeholder="Confirm new password"
+                            autoComplete="new-password"
+                            minLength={12}
+                            maxLength={72}
+                            value={passwordFields.confirmPassword}
+                            onChange={(event) =>
+                              setPasswordFields((current) => ({
+                                ...current,
+                                confirmPassword: event.target.value,
+                              }))
+                            }
+                            disabled={busyUserId === employee.id}
+                            required
+                          />
+                          <Button type="submit" disabled={busyUserId === employee.id}>
+                            {busyUserId === employee.id ? "Updating…" : "Update password"}
+                          </Button>
+                        </form>
+                        <p className="mt-2 text-xs text-muted-foreground">
+                          Set a new password for {employee.fullName || employee.email}.
+                        </p>
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
               ))}
               {employees.length === 0 && (
                 <tr>

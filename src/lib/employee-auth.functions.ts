@@ -67,6 +67,22 @@ const resetPasswordInput = z.object({
     .transform((email) => email.toLowerCase()),
 });
 
+const employeePasswordInput = employeeIdInput
+  .extend({
+    email: z
+      .string()
+      .trim()
+      .email()
+      .max(254)
+      .transform((email) => email.toLowerCase()),
+    newPassword: z.string().min(12).max(72),
+    confirmPassword: z.string().min(12).max(72),
+  })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    message: "Passwords do not match",
+    path: ["confirmPassword"],
+  });
+
 export type EmployeeAccount = {
   id: string;
   email: string;
@@ -389,6 +405,46 @@ export const sendEmployeePasswordReset = createServerFn({ method: "POST" })
       throw new Error("Could not send password reset email");
     }
     return { sent: true };
+  });
+
+export const updateEmployeePassword = createServerFn({ method: "POST" })
+  .middleware([requireAdmin])
+  .validator(employeePasswordInput)
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: profile, error: profileError } = await supabaseAdmin
+      .from("User Authentication")
+      .select("id,role")
+      .eq("id", data.userId)
+      .maybeSingle();
+    if (profileError) {
+      console.error("Could not verify employee profile before updating password", profileError);
+      throw new Error("Could not verify employee account");
+    }
+    if (!profile) throw new Error("Employee profile not found");
+    if (profile.role !== "employee") {
+      throw new Error("Only employee account passwords can be updated here");
+    }
+
+    const { data: authData, error: authError } = await supabaseAdmin.auth.admin.getUserById(
+      data.userId,
+    );
+    if (authError || !authData.user?.email) {
+      if (authError) console.error("Could not load employee Auth account", authError);
+      throw new Error("Could not load employee Auth account");
+    }
+    if (authData.user.email.toLowerCase() !== data.email) {
+      throw new Error("The selected employee email does not match the account");
+    }
+
+    const { error } = await supabaseAdmin.auth.admin.updateUserById(data.userId, {
+      password: data.newPassword,
+    });
+    if (error) {
+      console.error("Could not update employee password", error);
+      throw new Error("Could not update employee password");
+    }
+    return { updated: true };
   });
 
 export const listEmployeeActivity = createServerFn({ method: "GET" })
