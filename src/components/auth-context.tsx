@@ -30,10 +30,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<EmployeeProfile | null>(null);
   const [status, setStatus] = useState<AuthState>("loading");
   const requestId = useRef(0);
+  const loadedProfileUserId = useRef<string | null>(null);
 
   const loadSession = useCallback(async (session: Session | null) => {
     const request = ++requestId.current;
     setProfile(null);
+    loadedProfileUserId.current = null;
 
     if (!session) {
       setUser(null);
@@ -77,6 +79,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       setProfile(profileData);
+      loadedProfileUserId.current = userData.user.id;
       setStatus("ready");
     } catch (error) {
       if (request !== requestId.current) return;
@@ -87,7 +90,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let mounted = true;
-    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (
+        event === "TOKEN_REFRESHED" &&
+        session &&
+        session.user.id === loadedProfileUserId.current
+      ) {
+        return;
+      }
+
       window.setTimeout(() => {
         if (mounted) void loadSession(session);
       }, 0);
