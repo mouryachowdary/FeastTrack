@@ -1,5 +1,4 @@
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/components/auth-context";
@@ -7,7 +6,6 @@ import { recordEmployeeLogout } from "@/lib/employee-auth.functions";
 import { EMPLOYEE_ACTIVITY_SESSION_KEY } from "@/lib/employee-activity";
 
 export function SiteHeader() {
-  const [invite, setInvite] = useState("");
   const { profile } = useAuth();
 
   async function signOut() {
@@ -69,30 +67,6 @@ export function SiteHeader() {
               {profile.full_name} · {profile.role}
             </span>
           )}
-          <form
-            className="flex gap-1"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              const email = invite.trim().toLowerCase();
-              const { error } = await supabase.from("team_invites").insert({ email });
-              if (error) toast.error("Couldn't invite.");
-              else {
-                toast.success("Email invited. An administrator must create the account.");
-                setInvite("");
-              }
-            }}
-          >
-            <input
-              type="email"
-              required
-              maxLength={254}
-              value={invite}
-              onChange={(e) => setInvite(e.target.value)}
-              placeholder="Invite email"
-              className="h-9 w-40 rounded-full bg-primary-foreground/10 px-3 placeholder:text-primary-foreground/60"
-            />
-            <button className="rounded-full px-3 hover:bg-primary-foreground/10">Invite</button>
-          </form>
           <button
             onClick={() => void signOut()}
             className="rounded-full px-4 py-2 hover:bg-primary-foreground/10"

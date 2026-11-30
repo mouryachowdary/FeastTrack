@@ -181,6 +181,12 @@ describe("employee password updates", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: `Set password for ${employee.email}` }),
     );
+    fireEvent.click(screen.getAllByRole("button", { name: "Reset password" })[0]!);
+    await waitFor(() =>
+      expect(mocks.sendEmployeePasswordReset).toHaveBeenCalledWith({
+        data: { email: duplicateNameEmployees[0]!.email },
+      }),
+    );
 
     const newPassword = screen.getByLabelText(`New password for ${employee.email}`);
     const confirmPassword = screen.getByLabelText(`Confirm password for ${employee.email}`);

@@ -101,28 +101,6 @@ function AuthPage() {
     }
   }
 
-  async function sendPasswordRecovery() {
-    const normalizedEmail = email.trim();
-    if (!normalizedEmail) {
-      toast.error("Enter your email address first.");
-      return;
-    }
-
-    setIsLoading(true);
-    try {
-      const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
-        redirectTo: `${window.location.origin}/auth`,
-      });
-      if (error) toast.error(error.message);
-      else toast.success("Password reset instructions have been sent.");
-    } catch (error) {
-      console.error("Password recovery request failed", error);
-      toast.error("Unable to send a password reset email right now. Please try again.");
-    } finally {
-      setIsLoading(false);
-    }
-  }
-
   return (
     <main className="min-h-screen bg-[#fff8ed] text-[#30231c] lg:grid lg:grid-cols-[1.05fr_0.95fr]">
       <section className="relative flex min-h-[34vh] items-end overflow-hidden bg-[#30231c] px-6 pb-8 pt-10 sm:px-10 lg:min-h-screen lg:px-12 lg:pb-16 xl:px-20">
@@ -272,19 +250,6 @@ function AuthPage() {
                   className="h-12 rounded-xl border-[#e7d8c6] bg-white/80 text-[#30231c] shadow-sm placeholder:text-[#9b8876] focus-visible:ring-[#e99a35]"
                   required
                 />
-              </div>
-            )}
-
-            {!isPasswordRecovery && (
-              <div className="-mt-2 flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => void sendPasswordRecovery()}
-                  disabled={isLoading}
-                  className="text-sm font-semibold text-[#a75d1d] transition-colors hover:text-[#814516] hover:underline disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  Forgot password?
-                </button>
               </div>
             )}
 
