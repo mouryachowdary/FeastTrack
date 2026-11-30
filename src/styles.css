@@ -157,3 +157,107 @@
     color: var(--color-foreground);
   }
 }
+
+.print-only {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: landscape;
+    margin: 12mm;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+    color: #111 !important;
+  }
+
+  .print-hidden {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .reports-print-root {
+    min-height: 0 !important;
+    background: #fff !important;
+    color: #111 !important;
+  }
+
+  .reports-content {
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .reports-stat-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+
+  .reports-stat {
+    break-inside: avoid;
+    border: 1px solid #aaa !important;
+    background: #fff !important;
+    padding: 10px !important;
+  }
+
+  .reports-stat .font-display {
+    color: #111 !important;
+    font-size: 20pt !important;
+  }
+
+  .reports-section-heading {
+    break-after: avoid;
+    margin-top: 16pt !important;
+  }
+
+  .reports-section-heading h2 {
+    font-size: 18pt !important;
+  }
+
+  .reports-table {
+    overflow: visible !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: #fff !important;
+  }
+
+  .reports-data-table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    font-size: 8pt !important;
+  }
+
+  .reports-data-table thead {
+    display: table-header-group;
+  }
+
+  .reports-data-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .reports-data-table th,
+  .reports-data-table td {
+    border-bottom: 1px solid #bbb !important;
+    background: #fff !important;
+    color: #111 !important;
+    padding: 5px !important;
+  }
+
+  .reports-data-table th {
+    background: #eee !important;
+    print-color-adjust: exact;
+  }
+
+  .reports-data-table span {
+    background: transparent !important;
+    color: #111 !important;
+    padding: 0 !important;
+  }
+}

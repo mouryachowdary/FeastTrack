@@ -36,6 +36,7 @@ function downloadCsv(name: string, rows: (string | number)[][]) {
 
 function Reports() {
   const { data, isLoading, error } = useQuery(feastQueryOptions);
+  const canPrint = Boolean(data) && !isLoading && !error;
   const body = (() => {
     if (isLoading) return <p className="text-muted-foreground">Loading…</p>;
     if (error || !data) return <p className="text-destructive">Couldn't load reports.</p>;
@@ -61,7 +62,7 @@ function Reports() {
 
     return (
       <>
-        <section className="grid gap-4 sm:grid-cols-3">
+        <section className="reports-stat-grid grid gap-4 sm:grid-cols-3">
           <Stat label="Total spent" value={rs(totals.paid)} />
           <Stat label="Total office refunds" value={rs(totals.due)} />
           <Stat label="Refunds still pending" value={rs(totals.pending)} accent />
@@ -91,15 +92,55 @@ function Reports() {
       </>
     );
   })();
-  return <main className="min-h-screen bg-background text-foreground"><SiteHeader /><div className="mx-auto max-w-6xl px-6 py-8">{body}</div></main>;
+  return (
+    <main className="reports-print-root min-h-screen bg-background text-foreground">
+      <div className="print-hidden">
+        <SiteHeader />
+      </div>
+      <div className="reports-content mx-auto max-w-6xl px-6 py-8">
+        <div className="print-hidden mb-8 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="font-display text-4xl">Reports</h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Choose Print / Save PDF, then select Save as PDF in your browser.
+            </p>
+          </div>
+          <Button type="button" onClick={() => window.print()} disabled={!canPrint}>
+            Print / Save PDF
+          </Button>
+        </div>
+        <div className="print-only mb-6">
+          <h1 className="font-display text-3xl">FeastTrack Reports</h1>
+          <p>Generated {new Date().toLocaleString("en-IN")}</p>
+        </div>
+        {body}
+      </div>
+    </main>
+  );
 }
 
 function Header({ title, onCsv }: { title: string; onCsv: () => void }) {
-  return <div className="mt-10 flex items-end justify-between"><h2 className="font-display text-4xl">{title}</h2><Button variant="outline" size="sm" onClick={onCsv}>Download CSV</Button></div>;
+  return (
+    <div className="reports-section-heading mt-10 flex items-end justify-between">
+      <h2 className="font-display text-4xl">{title}</h2>
+      <Button className="print-hidden" variant="outline" size="sm" onClick={onCsv}>
+        Download CSV
+      </Button>
+    </div>
+  );
 }
 function Table({ head, children }: { head: string[]; children: React.ReactNode }) {
-  return <div className="mt-4 overflow-x-auto rounded-xl border border-border bg-card"><table className="w-full text-sm"><thead className="bg-muted font-mono text-xs uppercase text-muted-foreground"><tr>{head.map((h) => <th key={h} className="px-4 py-3 text-left">{h}</th>)}</tr></thead><tbody>{children}</tbody></table></div>;
+  return (
+    <div className="reports-table mt-4 overflow-x-auto rounded-xl border border-border bg-card">
+      <table className="reports-data-table w-full text-sm">
+        <thead className="bg-muted font-mono text-xs uppercase text-muted-foreground">
+          <tr>{head.map((h) => <th key={h} className="px-4 py-3 text-left">{h}</th>)}</tr>
+        </thead>
+        <tbody>{children}</tbody>
+      </table>
+    </div>
+  );
 }
 function Stat({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
-  return <div className="rounded-xl border border-border bg-card p-4"><div className={`font-display text-4xl ${accent ? "text-primary" : ""}`}>{value}</div><div className="font-mono text-xs uppercase text-muted-foreground">{label}</div></div>;
+  return <div className="reports-stat rounded-xl border border-border bg-card p-4"><div className={`font-display text-4xl ${accent ? "text-primary" : ""}`}>{value}</div><div className="font-mono text-xs uppercase text-muted-foreground">{label}</div></div>;
 }
