@@ -127,10 +127,11 @@ function AuthPage() {
     <main className="min-h-screen bg-[#fff8ed] text-[#30231c] lg:grid lg:grid-cols-[1.05fr_0.95fr]">
       <section className="relative flex min-h-[34vh] items-end overflow-hidden bg-[#30231c] px-6 pb-8 pt-10 sm:px-10 lg:min-h-screen lg:px-12 lg:pb-16 xl:px-20">
         <img
-          src="https://images.unsplash.com/photo-1589302168068-964664d93dc0?w=1400&auto=format&fit=crop&q=85"
+          src="/biryani-login.webp"
           alt="A generous plate of fragrant biryani served with fresh accompaniments"
           className="absolute inset-0 size-full object-cover object-center"
           fetchPriority="high"
+          decoding="async"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-[#1b130f]/95 via-[#30231c]/55 to-[#30231c]/40" />
         <div
