@@ -1,5 +1,13 @@
 import { describe, it, expect } from "vitest";
-import { BIRYANI_CATEGORIES, CREW, ITEMS, personRefund, officeDue, expectedRefundDate } from "@/lib/feast";
+import {
+  BIRYANI_CATEGORIES,
+  CREW,
+  ITEMS,
+  expectedRefundDate,
+  officeDue,
+  personRefund,
+  summarizeOrdersByWeek,
+} from "@/lib/feast";
 
 describe("order choices", () => {
   it("uses the supplied team roster", () => {
@@ -33,4 +41,18 @@ describe("refund rules", () => {
   it("office due is ₹160 × 10 people = ₹1600", () =>
     expect(officeDue(Array.from({ length: 10 }, () => ({ person: "x", item: "Kalmi", amount_paid: 200 })))).toBe(1600));
   it("refund for 12 Nov order expected in 3rd week, 26 Nov", () => expect(expectedRefundDate("2026-11-12")).toBe("2026-11-26"));
+  it("summarizes weekly paid totals and refunds in a single pass", () => {
+    expect(
+      summarizeOrdersByWeek([
+        { week_id: "week-1", person: "Siva", item: "Kalmi", amount_paid: 200 },
+        { week_id: "week-1", person: "Mohan", item: "Veg Item", amount_paid: 100 },
+        { week_id: "week-2", person: "Sujith", item: "Chicken Dum", amount_paid: 400 },
+      ]),
+    ).toEqual(
+      new Map([
+        ["week-1", { people: 2, paid: 300, due: 260 }],
+        ["week-2", { people: 1, paid: 400, due: 160 }],
+      ]),
+    );
+  });
 });

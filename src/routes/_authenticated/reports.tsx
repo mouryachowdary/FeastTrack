@@ -2,8 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import type React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { SiteHeader } from "@/components/site-header";
-import { feastKey, loadFeast } from "@/components/feast-data";
-import { expectedRefundDate, fmtDate, officeDue, personRefund, rs } from "@/lib/feast";
+import { feastQueryOptions } from "@/components/feast-data";
+import { expectedRefundDate, fmtDate, personRefund, rs, summarizeOrdersByWeek } from "@/lib/feast";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_authenticated/reports")({
@@ -28,28 +28,34 @@ function safeCell(c: string | number) {
 function downloadCsv(name: string, rows: (string | number)[][]) {
   const csv = rows.map((r) => r.map((c) => `"${safeCell(c).replace(/"/g, '""')}"`).join(",")).join("\n");
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+  const objectUrl = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+  a.href = objectUrl;
   a.download = name; a.click();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
 }
 
 function Reports() {
-  const { data, isLoading, error } = useQuery({ queryKey: feastKey, queryFn: loadFeast });
+  const { data, isLoading, error } = useQuery(feastQueryOptions);
   const body = (() => {
     if (isLoading) return <p className="text-muted-foreground">Loading…</p>;
     if (error || !data) return <p className="text-destructive">Couldn't load reports.</p>;
-    const weekRows = [...data.weeks].sort((a, b) => a.order_date.localeCompare(b.order_date)).map((w) => {
-      const os = data.orders.filter((o) => o.week_id === w.id);
-      return { w, people: os.length, paid: os.reduce((s, o) => s + Number(o.amount_paid), 0), due: officeDue(os) };
-    });
     const pendingWeeks = new Set(data.weeks.filter((w) => !w.refund_received).map((w) => w.id));
+    const weekTotals = summarizeOrdersByWeek(data.orders);
     const people = new Map<string, { orders: number; paid: number; refunded: number; pending: number }>();
     for (const o of data.orders) {
+      const amount = Number(o.amount_paid);
+      const refund = personRefund(amount);
+
       const p = people.get(o.person) ?? { orders: 0, paid: 0, refunded: 0, pending: 0 };
-      const r = personRefund(Number(o.amount_paid));
-      p.orders++; p.paid += Number(o.amount_paid);
-      if (pendingWeeks.has(o.week_id)) p.pending += r; else p.refunded += r;
+      p.orders++;
+      p.paid += amount;
+      if (pendingWeeks.has(o.week_id)) p.pending += refund;
+      else p.refunded += refund;
       people.set(o.person, p);
     }
+    const weekRows = [...data.weeks]
+      .sort((a, b) => a.order_date.localeCompare(b.order_date))
+      .map((w) => ({ w, ...(weekTotals.get(w.id) ?? { people: 0, paid: 0, due: 0 }) }));
     const personRows = [...people.entries()].sort((a, b) => b[1].paid - a[1].paid);
     const totals = weekRows.reduce((t, r) => ({ paid: t.paid + r.paid, due: t.due + r.due, pending: t.pending + (r.w.refund_received ? 0 : r.due) }), { paid: 0, due: 0, pending: 0 });
 

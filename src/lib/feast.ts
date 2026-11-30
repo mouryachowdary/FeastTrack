@@ -62,6 +62,20 @@ export const CREW = [
 ];
 
 export type Order = { person: string; item: string; amount_paid: number };
+export type WeekOrderSummary = { people: number; paid: number; due: number };
+
+export function summarizeOrdersByWeek(orders: (Order & { week_id: string })[]) {
+  const summaries = new Map<string, WeekOrderSummary>();
+  for (const order of orders) {
+    const summary = summaries.get(order.week_id) ?? { people: 0, paid: 0, due: 0 };
+    const amount = Number(order.amount_paid);
+    summary.people++;
+    summary.paid += amount;
+    summary.due += personRefund(amount);
+    summaries.set(order.week_id, summary);
+  }
+  return summaries;
+}
 
 /** Office refunds only ₹160 of each person's full amount. */
 export function personRefund(amountPaid: number) {

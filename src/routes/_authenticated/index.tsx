@@ -1,12 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import type React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { SiteHeader } from "@/components/site-header";
-import { feastKey, loadFeast } from "@/components/feast-data";
+import { feastKey, feastQueryOptions } from "@/components/feast-data";
 import {
   BIRYANI_CATEGORIES,
   CREW,
@@ -46,9 +46,20 @@ function nextThursday() {
 
 function Index() {
   const qc = useQueryClient();
-  const { data, isLoading, error } = useQuery({ queryKey: feastKey, queryFn: loadFeast });
+  const { data, isLoading, error } = useQuery(feastQueryOptions);
   const [weekId, setWeekId] = useState<string>("");
+  const [isCreatingWeek, setIsCreatingWeek] = useState(false);
+  const [isAddingOrder, setIsAddingOrder] = useState(false);
   const refresh = () => qc.invalidateQueries({ queryKey: feastKey });
+  const orders = useMemo(
+    () => data?.orders.filter((order) => order.week_id === weekId) ?? [],
+    [data?.orders, weekId],
+  );
+  const paidTotal = useMemo(
+    () => orders.reduce((sum, order) => sum + Number(order.amount_paid), 0),
+    [orders],
+  );
+  const due = useMemo(() => officeDue(orders), [orders]);
 
   useEffect(() => {
     if (data && !data.weeks.find((w) => w.id === weekId) && data.weeks[0]) setWeekId(data.weeks[0].id);
@@ -61,25 +72,89 @@ function Index() {
   if (error || !data) return <Shell><p className="text-destructive">Couldn't load orders. Try refreshing.</p></Shell>;
 
   const week = data.weeks.find((w) => w.id === weekId);
-  const orders = data.orders.filter((o) => o.week_id === weekId);
-  const paidTotal = orders.reduce((s, o) => s + Number(o.amount_paid), 0);
-  const due = officeDue(orders);
 
   async function run(p: PromiseLike<{ error: unknown }>, ok?: string) {
-    const { error } = await p;
-    if (error) toast.error("Couldn't save. Try again.");
-    else { if (ok) toast.success(ok); refresh(); }
+    try {
+      const { error } = await p;
+      if (error) {
+        console.error("Could not save FeastTrack data", error);
+        toast.error("Couldn't save. Check your connection and try again.");
+        return false;
+      }
+      if (ok) toast.success(ok);
+      refresh();
+      return true;
+    } catch (error) {
+      console.error("Could not save FeastTrack data", error);
+      toast.error("Couldn't save. Check your connection and try again.");
+      return false;
+    }
   }
 
   async function saveWeeklyPrices(weekId: string, prices: Record<string, number>) {
-    const { error } = await supabase.from("weeks").update({ prices }).eq("id", weekId);
-    if (error) {
-      toast.error("Couldn't save prices. Try again.");
+    try {
+      const { error } = await supabase.from("weeks").update({ prices }).eq("id", weekId);
+      if (error) {
+        console.error("Could not save weekly prices", error);
+        toast.error("Couldn't save prices. Check your connection and try again.");
+        return false;
+      }
+
+      refresh();
+      return true;
+    } catch (error) {
+      console.error("Could not save weekly prices", error);
+      toast.error("Couldn't save prices. Check your connection and try again.");
       return false;
     }
+  }
 
-    refresh();
-    return true;
+  async function createWeek() {
+    if (isCreatingWeek) return;
+    setIsCreatingWeek(true);
+    try {
+      const { data: newWeek, error } = await supabase
+        .from("weeks")
+        .insert({ order_date: newDate })
+        .select()
+        .single();
+      if (error || !newWeek) {
+        if (error) console.error("Could not create week", error);
+        toast.error("That date already exists or couldn't be added.");
+        return;
+      }
+
+      toast.success("New Thursday added");
+      setWeekId(newWeek.id);
+      refresh();
+    } catch (error) {
+      console.error("Could not create week", error);
+      toast.error("Couldn't add Thursday. Check your connection and try again.");
+    } finally {
+      setIsCreatingWeek(false);
+    }
+  }
+
+  async function addOrder(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (isAddingOrder || !week) return;
+    setIsAddingOrder(true);
+    try {
+      await run(
+        supabase.from("orders").insert({
+          week_id: week.id,
+          person: form.person.trim(),
+          item: form.item,
+          amount_paid: Number(form.amount) || 0,
+        }),
+        "Order added",
+      );
+    } catch (error) {
+      console.error("Could not add order", error);
+      toast.error("Couldn't add order. Check your connection and try again.");
+    } finally {
+      setIsAddingOrder(false);
+    }
   }
 
   return (
@@ -93,11 +168,9 @@ function Index() {
         </label>
         <div className="ml-auto flex items-end gap-2">
           <Input type="date" value={newDate} onChange={(e) => setNewDate(e.target.value)} className="w-auto bg-card" />
-          <Button onClick={async () => {
-            const { data: w, error } = await supabase.from("weeks").insert({ order_date: newDate }).select().single();
-            if (error) return toast.error("That date already exists or couldn't be added.");
-            toast.success("New Thursday added"); setWeekId(w.id); refresh(); return undefined;
-          }}>+ New Thursday</Button>
+          <Button onClick={() => void createWeek()} disabled={isCreatingWeek}>
+            {isCreatingWeek ? "Adding…" : "+ New Thursday"}
+          </Button>
         </div>
       </section>
 
@@ -131,10 +204,7 @@ function Index() {
           />
 
           <section className="mt-6 rounded-xl border border-border bg-card">
-            <form className="flex flex-wrap items-end gap-3 border-b border-border p-4" onSubmit={(e) => {
-              e.preventDefault();
-              run(supabase.from("orders").insert({ week_id: week.id, person: form.person.trim(), item: form.item, amount_paid: Number(form.amount) || 0 }), "Order added");
-            }}>
+            <form className="flex flex-wrap items-end gap-3 border-b border-border p-4" onSubmit={(event) => void addOrder(event)}>
               <label className="text-sm"><span className="mb-1 block font-mono text-xs uppercase text-muted-foreground">Person</span>
                 <select className="h-9 rounded-md border border-input bg-card px-3" value={form.person} onChange={(e) => setForm({ ...form, person: e.target.value })}>
                   {CREW.map((c) => <option key={c} value={c}>{c}</option>)}
@@ -149,7 +219,9 @@ function Index() {
                 </select></label>
               <label className="text-sm"><span className="mb-1 block font-mono text-xs uppercase text-muted-foreground">Paid (₹)</span>
                 <Input type="number" min={0} value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} className="w-28" /></label>
-              <Button type="submit">Add order</Button>
+              <Button type="submit" disabled={isAddingOrder}>
+                {isAddingOrder ? "Adding…" : "Add order"}
+              </Button>
             </form>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
