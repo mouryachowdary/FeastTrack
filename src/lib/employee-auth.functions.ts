@@ -19,6 +19,10 @@ const requireActiveUser = createMiddleware({ type: "function" })
     return next();
   });
 
+export function assertAdminRole(isAdmin: boolean): asserts isAdmin {
+  if (!isAdmin) throw new Error("Forbidden");
+}
+
 const requireAdmin = createMiddleware({ type: "function" })
   .middleware([requireActiveUser])
   .server(async ({ context, next }) => {
@@ -27,7 +31,7 @@ const requireAdmin = createMiddleware({ type: "function" })
       console.error("Could not verify administrator access", error);
       throw new Error("Unable to verify administrator access");
     }
-    if (data !== true) throw new Error("Forbidden");
+    assertAdminRole(data === true);
     return next();
   });
 
@@ -389,16 +393,20 @@ export const sendEmployeePasswordReset = createServerFn({ method: "POST" })
 
 export const listEmployeeActivity = createServerFn({ method: "GET" })
   .middleware([requireAdmin])
-  .handler(async () => {
+  .validator(z.object({ userId: z.string().uuid().optional() }))
+  .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    let activityQuery = supabaseAdmin
+      .from("employee_activity")
+      .select("id,user_id,login_at,logout_at");
+    if (data.userId) {
+      activityQuery = activityQuery.eq("user_id", data.userId);
+    }
+
     const [{ data: profiles, error: profileError }, { data: activities, error }] =
       await Promise.all([
         supabaseAdmin.from("User Authentication").select("id,full_name"),
-        supabaseAdmin
-          .from("employee_activity")
-          .select("id,user_id,login_at,logout_at")
-          .order("login_at", { ascending: false })
-          .limit(200),
+        activityQuery.order("login_at", { ascending: false }).limit(200),
       ]);
     if (profileError) {
       console.error("Could not load employee profiles for activity", profileError);

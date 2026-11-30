@@ -1,0 +1,165 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => {
+  type Employee = {
+    id: string;
+    email: string;
+    fullName: string;
+    role: string;
+    createdAt: string;
+    active: boolean;
+  };
+  type Activity = {
+    id: string;
+    userId: string;
+    fullName: string;
+    email: string;
+    loginAt: string;
+    logoutAt: string | null;
+  };
+
+  return {
+    listEmployees: vi.fn(async (): Promise<Employee[]> => []),
+    listEmployeeActivity: vi.fn(
+      async (_input: { data: { userId?: string } }): Promise<Activity[]> => [],
+    ),
+    createEmployee: vi.fn(),
+    sendEmployeePasswordReset: vi.fn(),
+    setEmployeeAccess: vi.fn(),
+    updateEmployeeProfile: vi.fn(),
+    updateEmployeeRole: vi.fn(),
+  };
+});
+
+vi.mock("@/lib/employee-auth.functions", () => mocks);
+
+import { EmployeeManagement } from "@/components/employee-management";
+
+const duplicateNameEmployees = [
+  {
+    id: "11111111-1111-4111-8111-111111111111",
+    email: "first@example.com",
+    fullName: "Alex Smith",
+    role: "employee",
+    createdAt: "2026-01-01T00:00:00Z",
+    active: true,
+  },
+  {
+    id: "22222222-2222-4222-8222-222222222222",
+    email: "second@example.com",
+    fullName: "Alex Smith",
+    role: "employee",
+    createdAt: "2026-01-01T00:00:00Z",
+    active: true,
+  },
+];
+
+const duplicateNameActivity = [
+  {
+    id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    userId: duplicateNameEmployees[0]!.id,
+    fullName: "Alex Smith",
+    email: duplicateNameEmployees[0]!.email,
+    loginAt: "2026-01-01T01:00:00Z",
+    logoutAt: "2026-01-01T02:00:00Z",
+  },
+  {
+    id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    userId: duplicateNameEmployees[1]!.id,
+    fullName: "Alex Smith",
+    email: duplicateNameEmployees[1]!.email,
+    loginAt: "2026-01-02T01:00:00Z",
+    logoutAt: null,
+  },
+];
+
+function activityTable() {
+  return within(screen.getAllByRole("table")[1]!);
+}
+
+describe("employee login activity filter", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.listEmployees.mockResolvedValue(duplicateNameEmployees);
+    mocks.listEmployeeActivity.mockImplementation(async ({ data }) =>
+      duplicateNameActivity.filter((entry) => !data.userId || entry.userId === data.userId),
+    );
+  });
+
+  it("loads all activity for the All employees option", async () => {
+    render(<EmployeeManagement />);
+
+    await screen.findByRole("option", { name: "All employees" });
+    await waitFor(() => {
+      expect(activityTable().getByText("first@example.com")).toBeInTheDocument();
+      expect(activityTable().getByText("second@example.com")).toBeInTheDocument();
+    });
+    expect(screen.getByRole("option", { name: "All employees" })).toHaveValue("");
+    expect(mocks.listEmployeeActivity).toHaveBeenCalledWith({
+      data: { userId: undefined },
+    });
+  });
+
+  it("filters activity by the selected employee UUID", async () => {
+    render(<EmployeeManagement />);
+    const filter = await screen.findByRole("combobox", {
+      name: "Filter login activity by employee",
+    });
+    await waitFor(() =>
+      expect(activityTable().getByText("second@example.com")).toBeInTheDocument(),
+    );
+
+    fireEvent.change(filter, {
+      target: { value: duplicateNameEmployees[1]!.id },
+    });
+
+    await waitFor(() =>
+      expect(mocks.listEmployeeActivity).toHaveBeenLastCalledWith({
+        data: { userId: duplicateNameEmployees[1]!.id },
+      }),
+    );
+    await waitFor(() =>
+      expect(activityTable().getByText("second@example.com")).toBeInTheDocument(),
+    );
+    expect(activityTable().queryByText("first@example.com")).not.toBeInTheDocument();
+  });
+
+  it("keeps duplicate employee names distinct by their UUID option values", async () => {
+    render(<EmployeeManagement />);
+    const filter = await screen.findByRole("combobox", {
+      name: "Filter login activity by employee",
+    });
+
+    expect(
+      screen.getByRole("option", {
+        name: "Alex Smith — first@example.com",
+      }),
+    ).toHaveValue(duplicateNameEmployees[0]!.id);
+    expect(
+      screen.getByRole("option", {
+        name: "Alex Smith — second@example.com",
+      }),
+    ).toHaveValue(duplicateNameEmployees[1]!.id);
+
+    fireEvent.change(filter, {
+      target: { value: duplicateNameEmployees[0]!.id },
+    });
+    await waitFor(() =>
+      expect(mocks.listEmployeeActivity).toHaveBeenLastCalledWith({
+        data: { userId: duplicateNameEmployees[0]!.id },
+      }),
+    );
+    await waitFor(() => expect(activityTable().getByText("first@example.com")).toBeInTheDocument());
+    expect(activityTable().queryByText("second@example.com")).not.toBeInTheDocument();
+  });
+
+  it("shows the empty activity state when the selected employee has no sessions", async () => {
+    mocks.listEmployeeActivity.mockResolvedValue([]);
+
+    render(<EmployeeManagement />);
+
+    await screen.findByText("No recorded login sessions.");
+    expect(activityTable().getByText("No recorded login sessions.")).toBeInTheDocument();
+  });
+});

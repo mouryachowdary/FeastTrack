@@ -7,7 +7,18 @@ import { Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { SiteHeader } from "@/components/site-header";
 import { feastKey, loadFeast } from "@/components/feast-data";
-import { BIRYANI_CATEGORIES, CREW, ITEMS, REFUND_PER_PERSON, expectedRefundDate, fmtDate, officeDue, personRefund, rs } from "@/lib/feast";
+import {
+  BIRYANI_CATEGORIES,
+  CREW,
+  ITEMS,
+  REFUND_PER_PERSON,
+  expectedRefundDate,
+  fmtDate,
+  officeDue,
+  personRefund,
+  rs,
+} from "@/lib/feast";
+import { WeeklyPricing } from "@/components/weekly-pricing";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/components/auth-context";
@@ -60,6 +71,17 @@ function Index() {
     else { if (ok) toast.success(ok); refresh(); }
   }
 
+  async function saveWeeklyPrices(weekId: string, prices: Record<string, number>) {
+    const { error } = await supabase.from("weeks").update({ prices }).eq("id", weekId);
+    if (error) {
+      toast.error("Couldn't save prices. Try again.");
+      return false;
+    }
+
+    refresh();
+    return true;
+  }
+
   return (
     <Shell>
       <section className="flex flex-wrap items-end gap-3">
@@ -102,27 +124,11 @@ function Index() {
             {week.bill_total > 0 && <p className="ml-auto text-sm text-muted-foreground">Bill vs collected: <b className="text-foreground">{rs(paidTotal - Number(week.bill_total))}</b></p>}
           </section>
 
-          <section className="mt-6 rounded-xl border border-border bg-card p-4">
-            <h3 className="font-mono text-xs uppercase text-muted-foreground">This week's prices{week.vendor ? ` · ${week.vendor}` : ""}</h3>
-            <div className="mt-2 flex flex-wrap gap-3">
-              {BIRYANI_CATEGORIES.map((category) => (
-                <div key={category.label} className="w-full">
-                  <h4 className="mb-2 font-mono text-xs uppercase text-muted-foreground">{category.label}</h4>
-                  <div className="flex flex-wrap gap-3">
-                    {category.items.map((item) => (
-                      <label key={week.id + item.value} className="text-sm"><span className="mb-1 block">{item.label}</span>
-                        <Input type="number" min={0} placeholder="₹" defaultValue={week.prices?.[item.value] ?? ""} className="w-36" onBlur={(e) => {
-                          const v = e.target.value === "" ? undefined : Number(e.target.value);
-                          if (v === week.prices?.[item.value]) return;
-                          const prices = { ...(week.prices ?? {}) }; if (v === undefined) delete prices[item.value]; else prices[item.value] = v;
-                          run(supabase.from("weeks").update({ prices }).eq("id", week.id));
-                        }} /></label>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
+          <WeeklyPricing
+            key={week.id}
+            week={week}
+            onSavePrices={(prices) => saveWeeklyPrices(week.id, prices)}
+          />
 
           <section className="mt-6 rounded-xl border border-border bg-card">
             <form className="flex flex-wrap items-end gap-3 border-b border-border p-4" onSubmit={(e) => {

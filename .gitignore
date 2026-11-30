@@ -1,3 +1,4 @@
+
 # Logs
 logs
 *.log
@@ -7,13 +8,18 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# Dependencies
 node_modules
+
+# Build outputs
 dist
 dist-ssr
 .output
 .vinxi
 .tanstack/**
 .nitro
+
+# Local configuration
 *.local
 
 # Wrangler / Cloudflare
@@ -35,3 +41,9 @@ dist-ssr
 .env
 .env.*
 !.env.example
+
+# Local production database backups
+/backups/
+
+# Local Supabase CLI metadata
+/supabase/.temp/

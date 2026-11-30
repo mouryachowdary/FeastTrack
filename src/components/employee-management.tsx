@@ -30,6 +30,7 @@ function formatTime(value: string | null) {
 export function EmployeeManagement() {
   const [employees, setEmployees] = useState<EmployeeAccount[]>([]);
   const [activity, setActivity] = useState<EmployeeActivity[]>([]);
+  const [activityUserId, setActivityUserId] = useState("");
   const [isLoadingEmployees, setIsLoadingEmployees] = useState(true);
   const [isLoadingActivity, setIsLoadingActivity] = useState(true);
   const [activityError, setActivityError] = useState("");
@@ -57,7 +58,11 @@ export function EmployeeManagement() {
   const loadActivity = useCallback(async () => {
     setIsLoadingActivity(true);
     try {
-      setActivity(await listEmployeeActivity());
+      setActivity(
+        await listEmployeeActivity({
+          data: { userId: activityUserId || undefined },
+        }),
+      );
       setActivityError("");
     } catch (error) {
       console.error("Could not load employee activity", error);
@@ -65,7 +70,7 @@ export function EmployeeManagement() {
     } finally {
       setIsLoadingActivity(false);
     }
-  }, []);
+  }, [activityUserId]);
 
   useEffect(() => {
     void loadEmployees();
@@ -326,39 +331,62 @@ export function EmployeeManagement() {
         <p className="mt-3 text-sm text-destructive">
           Activity is unavailable. Apply the standalone employee activity SQL script to enable it.
         </p>
-      ) : isLoadingActivity ? (
-        <p className="mt-3 text-sm text-muted-foreground">Loading activity…</p>
       ) : (
-        <div className="mt-3 overflow-x-auto rounded-lg border border-border">
-          <table className="w-full text-sm">
-            <thead className="bg-muted font-mono text-xs uppercase text-muted-foreground">
-              <tr>
-                {["Employee", "Email", "Login", "Logout"].map((heading) => (
-                  <th key={heading} className="px-3 py-3 text-left">
-                    {heading}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {activity.map((entry) => (
-                <tr key={entry.id} className="border-t border-border">
-                  <td className="px-3 py-3">{entry.fullName}</td>
-                  <td className="px-3 py-3">{entry.email || "Email unavailable"}</td>
-                  <td className="px-3 py-3">{formatTime(entry.loginAt)}</td>
-                  <td className="px-3 py-3">{formatTime(entry.logoutAt)}</td>
-                </tr>
+        <>
+          <label className="mt-3 flex w-fit flex-col gap-1 text-sm">
+            <span className="font-mono text-xs uppercase text-muted-foreground">
+              Filter by employee
+            </span>
+            <select
+              aria-label="Filter login activity by employee"
+              className="h-9 rounded-md border border-input bg-card px-3"
+              value={activityUserId}
+              disabled={isLoadingEmployees}
+              onChange={(event) => setActivityUserId(event.target.value)}
+            >
+              <option value="">All employees</option>
+              {employees.map((employee) => (
+                <option key={employee.id} value={employee.id}>
+                  {`${employee.fullName || "Unnamed employee"} — ${employee.email || employee.id}`}
+                </option>
               ))}
-              {activity.length === 0 && (
-                <tr>
-                  <td colSpan={4} className="px-3 py-6 text-center text-muted-foreground">
-                    No recorded login sessions.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+            </select>
+          </label>
+          {isLoadingActivity ? (
+            <p className="mt-3 text-sm text-muted-foreground">Loading activity…</p>
+          ) : (
+            <div className="mt-3 overflow-x-auto rounded-lg border border-border">
+              <table className="w-full text-sm">
+                <thead className="bg-muted font-mono text-xs uppercase text-muted-foreground">
+                  <tr>
+                    {["Employee", "Email", "Login", "Logout"].map((heading) => (
+                      <th key={heading} className="px-3 py-3 text-left">
+                        {heading}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {activity.map((entry) => (
+                    <tr key={entry.id} className="border-t border-border">
+                      <td className="px-3 py-3">{entry.fullName}</td>
+                      <td className="px-3 py-3">{entry.email || "Email unavailable"}</td>
+                      <td className="px-3 py-3">{formatTime(entry.loginAt)}</td>
+                      <td className="px-3 py-3">{formatTime(entry.logoutAt)}</td>
+                    </tr>
+                  ))}
+                  {activity.length === 0 && (
+                    <tr>
+                      <td colSpan={4} className="px-3 py-6 text-center text-muted-foreground">
+                        No recorded login sessions.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
       )}
     </section>
   );
