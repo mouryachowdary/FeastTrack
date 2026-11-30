@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const supabaseMocks = vi.hoisted(() => ({
   onAuthStateChange: vi.fn(),
   getUser: vi.fn(),
+  signOut: vi.fn(),
   from: vi.fn(),
 }));
 
@@ -13,6 +14,7 @@ vi.mock("@/integrations/supabase/client", () => ({
     auth: {
       onAuthStateChange: supabaseMocks.onAuthStateChange,
       getUser: supabaseMocks.getUser,
+      signOut: supabaseMocks.signOut,
     },
     from: supabaseMocks.from,
   },
@@ -99,5 +101,23 @@ describe("AuthProvider session refresh", () => {
     expect(screen.getByText("ready:employee")).toBeInTheDocument();
     expect(supabaseMocks.from).toHaveBeenCalledTimes(1);
     expect(supabaseMocks.getUser).toHaveBeenCalledTimes(1);
+  });
+
+  it("ends password recovery sessions instead of loading them as signed-in users", async () => {
+    supabaseMocks.signOut.mockResolvedValue({ error: null });
+    render(
+      <AuthProvider>
+        <AuthStatus />
+      </AuthProvider>,
+    );
+
+    await act(async () => {
+      authListener?.("PASSWORD_RECOVERY", initialSession);
+      await new Promise((resolve) => window.setTimeout(resolve, 10));
+    });
+
+    expect(supabaseMocks.signOut).toHaveBeenCalledTimes(1);
+    expect(supabaseMocks.from).not.toHaveBeenCalled();
+    expect(screen.getByText("signed_out")).toBeInTheDocument();
   });
 });

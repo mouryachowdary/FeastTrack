@@ -90,7 +90,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let mounted = true;
+    let recoverySignOutStarted = false;
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (
+        event === "PASSWORD_RECOVERY" ||
+        (event === "INITIAL_SESSION" &&
+          typeof window !== "undefined" &&
+          window.location.hash.includes("type=recovery"))
+      ) {
+        if (recoverySignOutStarted) return;
+        recoverySignOutStarted = true;
+        void loadSession(null);
+        window.setTimeout(() => {
+          void supabase.auth
+            .signOut()
+            .then(({ error }) => {
+              if (error) console.error("Could not end password recovery session", error);
+            })
+            .catch((error: unknown) =>
+              console.error("Could not end password recovery session", error),
+            );
+        }, 0);
+        return;
+      }
       if (
         event === "TOKEN_REFRESHED" &&
         session &&

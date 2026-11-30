@@ -58,15 +58,6 @@ const profileInput = employeeIdInput.extend({
 
 const accessInput = employeeIdInput.extend({ active: z.boolean() });
 
-const resetPasswordInput = z.object({
-  email: z
-    .string()
-    .trim()
-    .email()
-    .max(254)
-    .transform((email) => email.toLowerCase()),
-});
-
 const employeePasswordInput = employeeIdInput
   .extend({
     email: z
@@ -369,42 +360,6 @@ export const setEmployeeAccess = createServerFn({ method: "POST" })
       throw new Error("Could not deactivate employee account");
     }
     return { active: false };
-  });
-
-export const sendEmployeePasswordReset = createServerFn({ method: "POST" })
-  .middleware([requireAdmin])
-  .validator(resetPasswordInput)
-  .handler(async ({ data }) => {
-    const appBaseUrl = process.env["APP_BASE_URL"];
-    if (!appBaseUrl) throw new Error("APP_BASE_URL is required to send password reset emails");
-    let redirectTo: string;
-    try {
-      const baseUrl = new URL(appBaseUrl);
-      if (
-        (baseUrl.protocol !== "https:" &&
-          !(
-            baseUrl.protocol === "http:" && ["localhost", "127.0.0.1"].includes(baseUrl.hostname)
-          )) ||
-        baseUrl.username ||
-        baseUrl.password
-      ) {
-        throw new Error("APP_BASE_URL must use HTTPS and cannot contain credentials");
-      }
-      redirectTo = new URL("/auth", baseUrl).toString();
-    } catch (error) {
-      console.error("APP_BASE_URL is invalid", error);
-      throw new Error("APP_BASE_URL must be a valid HTTPS application URL");
-    }
-
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { error } = await supabaseAdmin.auth.resetPasswordForEmail(data.email, {
-      redirectTo,
-    });
-    if (error) {
-      console.error("Could not send employee password reset email", error);
-      throw new Error("Could not send password reset email");
-    }
-    return { sent: true };
   });
 
 export const updateEmployeePassword = createServerFn({ method: "POST" })

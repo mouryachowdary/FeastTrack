@@ -25,7 +25,6 @@ const mocks = vi.hoisted(() => {
       async (_input: { data: { userId?: string } }): Promise<Activity[]> => [],
     ),
     createEmployee: vi.fn(),
-    sendEmployeePasswordReset: vi.fn(),
     updateEmployeePassword: vi.fn(),
     setEmployeeAccess: vi.fn(),
     updateEmployeeProfile: vi.fn(),
@@ -178,14 +177,9 @@ describe("employee password updates", () => {
     const employee = duplicateNameEmployees[0]!;
     render(<EmployeeManagement />);
 
+    expect(screen.queryByRole("button", { name: "Reset password" })).not.toBeInTheDocument();
     fireEvent.click(
-      await screen.findByRole("button", { name: `Set password for ${employee.email}` }),
-    );
-    fireEvent.click(screen.getAllByRole("button", { name: "Reset password" })[0]!);
-    await waitFor(() =>
-      expect(mocks.sendEmployeePasswordReset).toHaveBeenCalledWith({
-        data: { email: duplicateNameEmployees[0]!.email },
-      }),
+      await screen.findByRole("button", { name: `Change password for ${employee.email}` }),
     );
 
     const newPassword = screen.getByLabelText(`New password for ${employee.email}`);

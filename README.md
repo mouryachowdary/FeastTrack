@@ -25,7 +25,7 @@ Employees sign in with their actual registered Supabase Auth email and password.
 
 Create the first confirmed user directly in Supabase Authentication; the first account automatically joins an empty team. For each additional person, invite their actual email in the app before creating their Supabase Auth account so the team-membership trigger can authorize them. Every team member can create and edit orders for any person in the app.
 
-Administrators can create employee accounts, assign roles, manage employee access, send password reset emails, and review login activity from the employee tools on the home dashboard. Creating an account confirms the email address entered by the administrator, so verify that address before provisioning it. New accounts receive the employee role from the existing Supabase trigger.
+Administrators can create employee accounts, assign roles, manage employee access, directly change employee passwords on request, and review login activity from the employee tools on the home dashboard. Password changes are handled by an administrator; FeastTrack does not send password reset links. Creating an account confirms the email address entered by the administrator, so verify that address before provisioning it. New accounts receive the employee role from the existing Supabase trigger.
 
 ## Supabase employee setup
 
@@ -39,9 +39,8 @@ Configure these server environment variables in the deployment platform:
 - `SUPABASE_URL`
 - `SUPABASE_PUBLISHABLE_KEY`
 - `SUPABASE_SERVICE_ROLE_KEY` — private server-only secret; never use a `VITE_` prefix.
-- `APP_BASE_URL` — the absolute deployed application URL, used as the password reset redirect (for example, `https://your-app.example`).
 
-The browser also needs the existing `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` values. Add `${APP_BASE_URL}/auth` to the Supabase Auth redirect URL allowlist so password recovery can return to FeastTrack.
+The browser also needs the existing `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` values.
 
 The service-role key is loaded only inside authenticated server functions. Do not expose it to browser code or commit it to source control.
 

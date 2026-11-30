@@ -4,7 +4,6 @@ import {
   createEmployee,
   listEmployeeActivity,
   listEmployees,
-  sendEmployeePasswordReset,
   setEmployeeAccess,
   updateEmployeePassword,
   updateEmployeeProfile,
@@ -143,19 +142,6 @@ export function EmployeeManagement() {
       await loadEmployees();
     } catch (error) {
       console.error("Could not change employee access", error);
-      toast.error(errorMessage(error));
-    } finally {
-      setBusyUserId("");
-    }
-  }
-
-  async function resetPassword(email: string) {
-    setBusyUserId(email);
-    try {
-      await sendEmployeePasswordReset({ data: { email } });
-      toast.success("Password reset email sent.");
-    } catch (error) {
-      console.error("Could not send employee password reset", error);
       toast.error(errorMessage(error));
     } finally {
       setBusyUserId("");
@@ -338,19 +324,6 @@ export function EmployeeManagement() {
                     <td className="px-3 py-3">{employee.active ? "Active" : "Deactivated"}</td>
                     <td className="px-3 py-3">
                       <div className="flex flex-wrap gap-2">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          disabled={
-                            !employee.email ||
-                            busyUserId === employee.id ||
-                            busyUserId === employee.email
-                          }
-                          onClick={() => void resetPassword(employee.email)}
-                        >
-                          Reset password
-                        </Button>
                         {employee.role === "employee" && (
                           <>
                             <Button
@@ -360,7 +333,7 @@ export function EmployeeManagement() {
                               aria-label={
                                 passwordTargetUserId === employee.id
                                   ? `Cancel password update for ${employee.email}`
-                                  : `Set password for ${employee.email}`
+                                  : `Change password for ${employee.email}`
                               }
                               disabled={
                                 !employee.email ||
@@ -368,7 +341,7 @@ export function EmployeeManagement() {
                               }
                               onClick={() => togglePasswordUpdate(employee)}
                             >
-                              {passwordTargetUserId === employee.id ? "Cancel" : "Set password"}
+                              {passwordTargetUserId === employee.id ? "Cancel" : "Change password"}
                             </Button>
                             <Button
                               type="button"
@@ -430,7 +403,8 @@ export function EmployeeManagement() {
                           </Button>
                         </form>
                         <p className="mt-2 text-xs text-muted-foreground">
-                          Set a new password for {employee.fullName || employee.email}.
+                          Change the password directly for {employee.fullName || employee.email}. No
+                          reset email is sent.
                         </p>
                       </td>
                     </tr>

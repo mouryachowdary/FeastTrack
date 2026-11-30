@@ -30,23 +30,34 @@ function AuthPage() {
   const nav = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   useEffect(() => {
+    const recoveryCallback =
+      typeof window !== "undefined" && window.location.hash.includes("type=recovery");
+    let recoveryNoticeShown = false;
+    const notifyBlockedRecovery = () => {
+      if (recoveryNoticeShown) return;
+      recoveryNoticeShown = true;
+      toast.error("Password changes must be requested from an administrator.");
+    };
     const { data } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "PASSWORD_RECOVERY") setIsPasswordRecovery(true);
-      if (event === "SIGNED_IN") nav({ to: "/" });
+      if (event === "PASSWORD_RECOVERY") {
+        notifyBlockedRecovery();
+        return;
+      }
+      if (event === "SIGNED_IN" && !recoveryCallback) nav({ to: "/" });
     });
     void supabase.auth.getSession().then(({ data: sessionData, error }) => {
       if (error) {
         console.error("Could not check the current sign-in session", error);
         return;
       }
-      const recoveryLink =
-        typeof window !== "undefined" && window.location.hash.includes("type=recovery");
-      if (sessionData.session && !recoveryLink) nav({ to: "/" });
+      if (recoveryCallback) {
+        notifyBlockedRecovery();
+        return;
+      }
+      if (sessionData.session) nav({ to: "/" });
     });
     return () => data.subscription.unsubscribe();
   }, [nav]);
@@ -56,24 +67,6 @@ function AuthPage() {
     if (isLoading) return;
     setIsLoading(true);
     try {
-      if (isPasswordRecovery) {
-        if (password.length < 8 || password.length > 14) {
-          toast.error("Password must be between 8 and 14 characters.");
-          return;
-        }
-        if (password !== confirmPassword) {
-          toast.error("Passwords do not match.");
-          return;
-        }
-        const { error } = await supabase.auth.updateUser({ password });
-        if (error) toast.error(error.message);
-        else {
-          toast.success("Password updated.");
-          nav({ to: "/" });
-        }
-        return;
-      }
-
       const { error } = await supabase.auth.signInWithPassword({
         email: email.trim(),
         password,
@@ -90,12 +83,8 @@ function AuthPage() {
         }
       }
     } catch (error) {
-      console.error(isPasswordRecovery ? "Password update failed" : "Email sign-in failed", error);
-      toast.error(
-        isPasswordRecovery
-          ? "Unable to update your password right now. Please try again."
-          : "Unable to sign in right now. Please try again.",
-      );
+      console.error("Email sign-in failed", error);
+      toast.error("Unable to sign in right now. Please try again.");
     } finally {
       setIsLoading(false);
     }
@@ -158,55 +147,49 @@ function AuthPage() {
               Your team&apos;s table
             </p>
             <h2 className="text-3xl font-semibold tracking-tight text-[#30231c] sm:text-4xl">
-              {isPasswordRecovery ? "Reset your password" : "Welcome Back!"}
+              Welcome Back!
             </h2>
             <p className="mt-3 text-sm leading-6 text-[#806b59]">
-              {isPasswordRecovery
-                ? "Choose a new password for your FeastTrack account."
-                : "Sign in to access your FeastTrack account."}
+              Sign in to access your FeastTrack account.
             </p>
           </div>
 
           <form onSubmit={submit} className="space-y-5" aria-busy={isLoading}>
-            {!isPasswordRecovery && (
-              <div>
-                <label htmlFor="email" className="mb-2 block text-sm font-medium text-[#30231c]">
-                  Email address
-                </label>
-                <div className="relative">
-                  <Mail
-                    className="pointer-events-none absolute left-4 top-1/2 size-[18px] -translate-y-1/2 text-[#806b59]"
-                    aria-hidden="true"
-                  />
-                  <Input
-                    id="email"
-                    type="email"
-                    placeholder="you@company.com"
-                    autoComplete="email"
-                    maxLength={254}
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    disabled={isLoading}
-                    className="h-12 rounded-xl border-[#e7d8c6] bg-white/80 pl-11 text-[#30231c] shadow-sm placeholder:text-[#9b8876] focus-visible:ring-[#e99a35]"
-                    required
-                  />
-                </div>
+            <div>
+              <label htmlFor="email" className="mb-2 block text-sm font-medium text-[#30231c]">
+                Email address
+              </label>
+              <div className="relative">
+                <Mail
+                  className="pointer-events-none absolute left-4 top-1/2 size-[18px] -translate-y-1/2 text-[#806b59]"
+                  aria-hidden="true"
+                />
+                <Input
+                  id="email"
+                  type="email"
+                  placeholder="you@company.com"
+                  autoComplete="email"
+                  maxLength={254}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  disabled={isLoading}
+                  className="h-12 rounded-xl border-[#e7d8c6] bg-white/80 pl-11 text-[#30231c] shadow-sm placeholder:text-[#9b8876] focus-visible:ring-[#e99a35]"
+                  required
+                />
               </div>
-            )}
+            </div>
 
             <div>
               <label htmlFor="password" className="mb-2 block text-sm font-medium text-[#30231c]">
-                {isPasswordRecovery ? "New password" : "Password"}
+                Password
               </label>
               <div className="relative">
                 <Input
                   id="password"
                   type={showPassword ? "text" : "password"}
-                  placeholder={
-                    isPasswordRecovery ? "Enter your new password" : "Enter your password"
-                  }
-                  autoComplete={isPasswordRecovery ? "new-password" : "current-password"}
-                  maxLength={14}
+                  placeholder="Enter your password"
+                  autoComplete="current-password"
+                  maxLength={72}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   disabled={isLoading}
@@ -230,43 +213,12 @@ function AuthPage() {
               </div>
             </div>
 
-            {isPasswordRecovery && (
-              <div>
-                <label
-                  htmlFor="confirm-password"
-                  className="mb-2 block text-sm font-medium text-[#30231c]"
-                >
-                  Confirm new password
-                </label>
-                <Input
-                  id="confirm-password"
-                  type="password"
-                  placeholder="Re-enter your new password"
-                  autoComplete="new-password"
-                  maxLength={14}
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  disabled={isLoading}
-                  className="h-12 rounded-xl border-[#e7d8c6] bg-white/80 text-[#30231c] shadow-sm placeholder:text-[#9b8876] focus-visible:ring-[#e99a35]"
-                  required
-                />
-              </div>
-            )}
-
             <Button
               type="submit"
               className="h-12 w-full rounded-xl bg-[#e99a35] text-[#30231c] shadow-lg shadow-[#e99a35]/20 transition-all hover:bg-[#d98a27] hover:shadow-xl focus-visible:ring-[#e99a35]"
               disabled={isLoading}
             >
-              <span>
-                {isLoading
-                  ? isPasswordRecovery
-                    ? "Updating password..."
-                    : "Signing in..."
-                  : isPasswordRecovery
-                    ? "Update password"
-                    : "Sign In"}
-              </span>
+              <span>{isLoading ? "Signing in..." : "Sign In"}</span>
               {!isLoading && <ArrowRight className="size-4" aria-hidden="true" />}
             </Button>
           </form>
