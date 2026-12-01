@@ -24,6 +24,17 @@ import {
   summarizeOrdersByItem,
 } from "@/lib/feast";
 import { getWeekOrderSubmission, submitWeekOrders } from "@/lib/order-submission";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/components/auth-context";
@@ -611,17 +622,39 @@ function Index() {
             )}
             {(!isWeekSubmitted || isAdmin) && (
               <div className="flex justify-end border-t border-border p-4">
-                <Button
-                  type="button"
-                  onClick={() => void submitOrders()}
-                  disabled={!orders.length || !canSubmitOrders || isSubmittingWeek}
-                >
-                  {isSubmittingWeek
-                    ? "Submitting…"
-                    : isWeekSubmitted
-                      ? "Resubmit order"
-                      : "Submit order"}
-                </Button>
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button
+                      type="button"
+                      disabled={!orders.length || !canSubmitOrders || isSubmittingWeek}
+                    >
+                      {isSubmittingWeek
+                        ? "Submitting…"
+                        : isWeekSubmitted
+                          ? "Resubmit order"
+                          : "Submit order"}
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>
+                        {isWeekSubmitted
+                          ? "Resubmit this week's orders?"
+                          : "Submit this week's orders?"}
+                      </AlertDialogTitle>
+                      <AlertDialogDescription>
+                        Make sure all orders have been added before submitting. Employees cannot
+                        change submitted orders, but admins can still edit and resubmit them.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Cancel</AlertDialogCancel>
+                      <AlertDialogAction onClick={() => void submitOrders()}>
+                        {isWeekSubmitted ? "Resubmit order" : "Submit order"}
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
               </div>
             )}
           </section>
