@@ -65,6 +65,12 @@ export type Order = { person: string; item: string; amount_paid: number };
 export type WeekOrderSummary = { people: number; paid: number; due: number };
 export type OrderProgressSummary = { orderedPeople: number; biryaniCount: number };
 export type BiryaniOrderSummary = { item: string; label: string; count: number };
+export type PersonOrderSummary = {
+  orders: number;
+  paid: number;
+  refunded: number;
+  pending: number;
+};
 
 export function canEditWeekOrders(isSubmitted: boolean, isAdmin: boolean): boolean {
   return !isSubmitted || isAdmin;
@@ -122,24 +128,84 @@ export function summarizeOrdersByItem(
 }
 
 export function summarizeOrdersByWeek(orders: (Order & { week_id: string })[]) {
-  const summaries = new Map<string, WeekOrderSummary>();
+  const paidByWeek = new Map<string, { paid: number; people: Map<string, number> }>();
   for (const order of orders) {
-    const summary = summaries.get(order.week_id) ?? { people: 0, paid: 0, due: 0 };
     const amount = Number(order.amount_paid);
-    summary.people++;
-    summary.paid += amount;
-    summary.due += personRefund(amount);
-    summaries.set(order.week_id, summary);
+    const week = paidByWeek.get(order.week_id) ?? { paid: 0, people: new Map<string, number>() };
+    week.paid += amount;
+    week.people.set(order.person, (week.people.get(order.person) ?? 0) + amount);
+    paidByWeek.set(order.week_id, week);
   }
-  return summaries;
+
+  return new Map(
+    Array.from(paidByWeek, ([weekId, week]) => [
+      weekId,
+      {
+        people: week.people.size,
+        paid: week.paid,
+        due: Array.from(week.people.values()).reduce(
+          (sum, amount) => sum + personRefund(amount),
+          0,
+        ),
+      },
+    ]),
+  );
+}
+
+export function summarizeOrdersByPerson(
+  orders: readonly (Order & { week_id: string })[],
+  refundedWeekIds: ReadonlySet<string>,
+): Map<string, PersonOrderSummary> {
+  const people = new Map<string, PersonOrderSummary & { paidByWeek: Map<string, number> }>();
+
+  for (const order of orders) {
+    const amount = Number(order.amount_paid);
+    const person = people.get(order.person) ?? {
+      orders: 0,
+      paid: 0,
+      refunded: 0,
+      pending: 0,
+      paidByWeek: new Map<string, number>(),
+    };
+    person.orders++;
+    person.paid += amount;
+    person.paidByWeek.set(order.week_id, (person.paidByWeek.get(order.week_id) ?? 0) + amount);
+    people.set(order.person, person);
+  }
+
+  return new Map(
+    Array.from(people, ([name, person]) => {
+      for (const [weekId, paid] of person.paidByWeek) {
+        if (refundedWeekIds.has(weekId)) person.refunded += personRefund(paid);
+        else person.pending += personRefund(paid);
+      }
+
+      return [
+        name,
+        {
+          orders: person.orders,
+          paid: person.paid,
+          refunded: person.refunded,
+          pending: person.pending,
+        },
+      ];
+    }),
+  );
 }
 
 /** Office refunds only ₹160 of each person's full amount. */
 export function personRefund(amountPaid: number) {
   return Math.min(REFUND_PER_PERSON, Math.max(0, amountPaid));
 }
-export function officeDue(orders: Order[]) {
-  return orders.reduce((s, o) => s + personRefund(Number(o.amount_paid)), 0);
+export function officeDue(orders: readonly Order[]) {
+  const paidByPerson = new Map<string, number>();
+  for (const order of orders) {
+    paidByPerson.set(
+      order.person,
+      (paidByPerson.get(order.person) ?? 0) + Number(order.amount_paid),
+    );
+  }
+  return Array.from(paidByPerson.values()).reduce((sum, amount) => sum + personRefund(amount), 0);
 }
 /** Refund arrives in the 3rd week after the order (order date + 14 days). */
 export function expectedRefundDate(orderDate: string) {
@@ -149,4 +215,9 @@ export function expectedRefundDate(orderDate: string) {
 }
 export const rs = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 export const fmtDate = (d: string) =>
-  new Date(d + "T00:00:00Z").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  new Date(d + "T00:00:00Z").toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });

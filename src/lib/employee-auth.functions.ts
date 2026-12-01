@@ -43,7 +43,7 @@ const createEmployeeInput = z.object({
     .max(254)
     .transform((email) => email.toLowerCase()),
   fullName: z.string().trim().min(1).max(150),
-  initialPassword: z.string().min(8).max(14),
+  initialPassword: z.string().min(12).max(72),
 });
 
 const employeeIdInput = z.object({ userId: z.string().uuid() });

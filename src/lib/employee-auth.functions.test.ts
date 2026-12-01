@@ -125,7 +125,11 @@ vi.mock("@tanstack/react-start/server", () => ({
     }),
 }));
 
-import { assertAdminRole, updateEmployeePassword } from "@/lib/employee-auth.functions";
+import {
+  assertAdminRole,
+  createEmployee,
+  updateEmployeePassword,
+} from "@/lib/employee-auth.functions";
 
 const passwordInput = {
   userId: mocks.userId,
@@ -136,6 +140,33 @@ const passwordInput = {
 
 const invokePasswordUpdate = (data = passwordInput) =>
   updateEmployeePassword({ data } as Parameters<typeof updateEmployeePassword>[0]);
+
+describe("createEmployee input validation", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.getUser.mockResolvedValue({
+      data: { user: { id: mocks.userId } },
+      error: null,
+    });
+    mocks.rpc.mockResolvedValue({ data: true, error: null });
+  });
+
+  it.each(["x".repeat(11), "x".repeat(73)])(
+    "rejects initial passwords outside the 12–72 character range",
+    async (initialPassword) => {
+      await expect(
+        createEmployee({
+          data: {
+            email: "new-employee@example.com",
+            fullName: "New Employee",
+            initialPassword,
+          },
+        } as Parameters<typeof createEmployee>[0]),
+      ).rejects.toThrow();
+      expect(mocks.supabaseAdmin.from).not.toHaveBeenCalled();
+    },
+  );
+});
 
 describe("employee activity authorization", () => {
   it("allows only a verified administrator result", () => {

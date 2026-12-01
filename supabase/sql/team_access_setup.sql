@@ -4,9 +4,8 @@ BEGIN;
 
 LOCK TABLE auth.users IN SHARE ROW EXCLUSIVE MODE;
 
--- Recreates team access objects and policies from drizzle/migrations/0002_team_only_access.sql.
+-- Reconciles team access with the migration schema while keeping invitations server-only.
 -- Unrelated orders_amount_range and weeks_bill_range checks are intentionally excluded.
--- Primary keys provide the only indexes defined by the source migration.
 CREATE TABLE IF NOT EXISTS public.team_members (
   user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
   email text NOT NULL,
@@ -314,6 +313,10 @@ BEGIN
       SET search_path = ''
       AS $body$
       BEGIN
+        PERFORM pg_catalog.pg_advisory_xact_lock(
+          pg_catalog.hashtextextended('public.team_members:first-member-bootstrap', 0)
+        );
+
         IF NOT EXISTS (SELECT 1 FROM public.team_members)
            OR EXISTS (
              SELECT 1 FROM public.team_invites
@@ -337,42 +340,46 @@ BEGIN
       (
         existing_function.proconfig = ARRAY['search_path=public']::text[]
         AND regexp_replace(lower(existing_function.prosrc), '\s+', '', 'g') IN (
-          'beginifnotexists(select1frompublic.team_members)orexists(select1frompublic.team_inviteswherelower(email)=lower(new.email))theninsertintopublic.team_members(user_id,email)values(new.id,coalesce(new.email,''))onconflictdonothing;endif;returnnew;end;',
-          'beginifnotexists(select1frompublic.team_members)orexists(select1frompublic.team_inviteswherelower(email)=lower(new.email))theninsertintopublic.team_members(user_id,email)values(new.id,coalesce(new.email,''))onconflictdonothing;endif;returnnew;end'
+          'beginifnotexists(select1frompublic.team_members)orexists(select1frompublic.team_inviteswherelower(email)=lower(new.email))theninsertintopublic.team_members(user_id,email)values(new.id,coalesce(new.email,''''))onconflictdonothing;endif;returnnew;end;',
+          'beginifnotexists(select1frompublic.team_members)orexists(select1frompublic.team_inviteswherelower(email)=lower(new.email))theninsertintopublic.team_members(user_id,email)values(new.id,coalesce(new.email,''''))onconflictdonothing;endif;returnnew;end'
         )
       )
       OR
       (
         existing_function.proconfig = ARRAY['search_path=""']::text[]
-        AND regexp_replace(lower(existing_function.prosrc), '\s+', '', 'g') =
-          'beginifnotexists(select1frompublic.team_members)orexists(select1frompublic.team_inviteswherepg_catalog.lower(email)=pg_catalog.lower(new.email))theninsertintopublic.team_members(user_id,email)values(new.id,coalesce(new.email,''))onconflictdonothing;endif;returnnew;end;'
+        AND regexp_replace(lower(existing_function.prosrc), '\s+', '', 'g') IN (
+          'beginifnotexists(select1frompublic.team_members)orexists(select1frompublic.team_inviteswherepg_catalog.lower(email)=pg_catalog.lower(new.email))theninsertintopublic.team_members(user_id,email)values(new.id,coalesce(new.email,''''))onconflictdonothing;endif;returnnew;end;',
+          'beginperformpg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(''public.team_members:first-member-bootstrap'',0));ifnotexists(select1frompublic.team_members)orexists(select1frompublic.team_inviteswherepg_catalog.lower(email)=pg_catalog.lower(new.email))theninsertintopublic.team_members(user_id,email)values(new.id,coalesce(new.email,''''))onconflictdonothing;endif;returnnew;end;'
+        )
       )
     )
   THEN
     RAISE EXCEPTION 'Conflicting definition exists for public.join_team_if_allowed()';
   ELSE
-    IF existing_function.proconfig = ARRAY['search_path=public']::text[] THEN
-      EXECUTE $replace$
-        CREATE OR REPLACE FUNCTION public.join_team_if_allowed()
-        RETURNS trigger
-        LANGUAGE plpgsql SECURITY DEFINER
-        SET search_path = ''
-        AS $body$
-        BEGIN
-          IF NOT EXISTS (SELECT 1 FROM public.team_members)
-             OR EXISTS (
-               SELECT 1 FROM public.team_invites
-               WHERE pg_catalog.lower(email) = pg_catalog.lower(NEW.email)
-             ) THEN
-            INSERT INTO public.team_members (user_id, email)
-            VALUES (NEW.id, coalesce(NEW.email, ''))
-            ON CONFLICT DO NOTHING;
-          END IF;
-          RETURN NEW;
-        END;
-        $body$
-      $replace$;
-    END IF;
+    EXECUTE $replace$
+      CREATE OR REPLACE FUNCTION public.join_team_if_allowed()
+      RETURNS trigger
+      LANGUAGE plpgsql SECURITY DEFINER
+      SET search_path = ''
+      AS $body$
+      BEGIN
+        PERFORM pg_catalog.pg_advisory_xact_lock(
+          pg_catalog.hashtextextended('public.team_members:first-member-bootstrap', 0)
+        );
+
+        IF NOT EXISTS (SELECT 1 FROM public.team_members)
+           OR EXISTS (
+             SELECT 1 FROM public.team_invites
+             WHERE pg_catalog.lower(email) = pg_catalog.lower(NEW.email)
+           ) THEN
+          INSERT INTO public.team_members (user_id, email)
+          VALUES (NEW.id, coalesce(NEW.email, ''))
+          ON CONFLICT DO NOTHING;
+        END IF;
+        RETURN NEW;
+      END;
+      $body$
+    $replace$;
   END IF;
 END;
 $$;
@@ -457,7 +464,6 @@ ALTER TABLE public.team_invites ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.team_members, public.team_invites
   FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON TABLE public.team_members TO authenticated;
-GRANT SELECT, INSERT, DELETE ON TABLE public.team_invites TO authenticated;
 GRANT ALL ON TABLE public.team_members, public.team_invites TO service_role;
 
 DO $$
@@ -520,11 +526,8 @@ BEGIN
     THEN
       RAISE EXCEPTION 'Conflicting policy exists: public.team_invites."members manage invites"';
     END IF;
-  ELSE
-    EXECUTE 'CREATE POLICY "members manage invites" ON public.team_invites
-      FOR ALL TO authenticated
-      USING (public.is_team_member(auth.uid()))
-      WITH CHECK (public.is_team_member(auth.uid()))';
+
+    EXECUTE 'DROP POLICY "members manage invites" ON public.team_invites';
   END IF;
 END;
 $$;
@@ -665,7 +668,6 @@ BEGIN
   OR EXISTS (
     SELECT 1 FROM pg_policy
     WHERE polrelid = 'public.team_invites'::regclass
-      AND polname <> 'members manage invites'
   )
   OR EXISTS (
     SELECT 1 FROM pg_policy
@@ -695,10 +697,10 @@ BEGIN
   END IF;
 
   IF NOT has_table_privilege('authenticated', 'public.team_members', 'SELECT')
-    OR NOT has_table_privilege('authenticated', 'public.team_invites', 'SELECT')
-    OR NOT has_table_privilege('authenticated', 'public.team_invites', 'INSERT')
-    OR NOT has_table_privilege('authenticated', 'public.team_invites', 'DELETE')
+    OR has_table_privilege('authenticated', 'public.team_invites', 'SELECT')
+    OR has_table_privilege('authenticated', 'public.team_invites', 'INSERT')
     OR has_table_privilege('authenticated', 'public.team_invites', 'UPDATE')
+    OR has_table_privilege('authenticated', 'public.team_invites', 'DELETE')
     OR has_table_privilege('authenticated', 'public.team_members', 'INSERT')
     OR has_table_privilege('authenticated', 'public.team_members', 'UPDATE')
     OR has_table_privilege('authenticated', 'public.team_members', 'DELETE')

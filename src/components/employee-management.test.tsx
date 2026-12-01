@@ -90,6 +90,8 @@ describe("employee login activity filter", () => {
   it("loads all activity for the All employees option", async () => {
     render(<EmployeeManagement />);
 
+    expect(mocks.listEmployeeActivity).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Login activity"));
     await screen.findByRole("option", { name: "All employees" });
     await waitFor(() => {
       expect(activityTable().getByText("first@example.com")).toBeInTheDocument();
@@ -104,6 +106,7 @@ describe("employee login activity filter", () => {
 
   it("filters activity by the selected employee UUID", async () => {
     render(<EmployeeManagement />);
+    fireEvent.click(screen.getByText("Login activity"));
     const filter = await screen.findByRole("combobox", {
       name: "Filter login activity by employee",
     });
@@ -128,6 +131,7 @@ describe("employee login activity filter", () => {
 
   it("keeps duplicate employee names distinct by their UUID option values", async () => {
     render(<EmployeeManagement />);
+    fireEvent.click(screen.getByText("Login activity"));
     const filter = await screen.findByRole("combobox", {
       name: "Filter login activity by employee",
     });
@@ -159,6 +163,7 @@ describe("employee login activity filter", () => {
     mocks.listEmployeeActivity.mockResolvedValue([]);
 
     render(<EmployeeManagement />);
+    fireEvent.click(screen.getByText("Login activity"));
 
     await screen.findByText("No recorded login sessions.");
     expect(activityTable().getByText("No recorded login sessions.")).toBeInTheDocument();
@@ -229,8 +234,11 @@ describe("employee creation form draft", () => {
     fireEvent.change(screen.getByPlaceholderText("Actual email address"), {
       target: { value: "alex@example.test" },
     });
-    fireEvent.change(screen.getByPlaceholderText("Initial password (8–14 characters)"), {
-      target: { value: "testpass12" },
+    const initialPassword = screen.getByPlaceholderText("Initial password (12–72 characters)");
+    expect(initialPassword).toHaveProperty("minLength", 12);
+    expect(initialPassword).toHaveProperty("maxLength", 72);
+    fireEvent.change(initialPassword, {
+      target: { value: "testpassword12" },
     });
 
     firstRender.unmount();
@@ -238,6 +246,6 @@ describe("employee creation form draft", () => {
 
     expect(await screen.findByPlaceholderText("Full name")).toHaveValue("Alex Example");
     expect(screen.getByPlaceholderText("Actual email address")).toHaveValue("alex@example.test");
-    expect(screen.getByPlaceholderText("Initial password (8–14 characters)")).toHaveValue("");
+    expect(screen.getByPlaceholderText("Initial password (12–72 characters)")).toHaveValue("");
   });
 });

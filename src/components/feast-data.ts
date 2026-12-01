@@ -1,6 +1,21 @@
 import { supabase } from "@/integrations/supabase/client";
-export type Week = { id: string; order_date: string; bill_total: number; paid_by: string; refund_received: boolean; refund_received_on: string | null; vendor: string; prices: Record<string, number> };
-export type OrderRow = { id: string; week_id: string; person: string; item: string; amount_paid: number };
+export type Week = {
+  id: string;
+  order_date: string;
+  bill_total: number;
+  paid_by: string;
+  refund_received: boolean;
+  refund_received_on: string | null;
+  vendor: string;
+  prices: Record<string, number>;
+};
+export type OrderRow = {
+  id: string;
+  week_id: string;
+  person: string;
+  item: string;
+  amount_paid: number;
+};
 export const feastKey = ["feast"] as const;
 export async function loadFeast() {
   const [w, o] = await Promise.all([

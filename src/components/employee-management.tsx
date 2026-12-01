@@ -71,6 +71,7 @@ export function EmployeeManagement() {
   const [activityUserId, setActivityUserId] = useState("");
   const [isLoadingEmployees, setIsLoadingEmployees] = useState(true);
   const [isLoadingActivity, setIsLoadingActivity] = useState(true);
+  const [isActivityOpen, setIsActivityOpen] = useState(false);
   const [activityError, setActivityError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [busyUserId, setBusyUserId] = useState("");
@@ -144,8 +145,11 @@ export function EmployeeManagement() {
 
   useEffect(() => {
     void loadEmployees();
-    void loadActivity();
-  }, [loadActivity, loadEmployees]);
+  }, [loadEmployees]);
+
+  useEffect(() => {
+    if (isActivityOpen) void loadActivity();
+  }, [isActivityOpen, loadActivity]);
 
   async function submitEmployee(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -305,10 +309,10 @@ export function EmployeeManagement() {
         />
         <Input
           type="password"
-          placeholder="Initial password (8–14 characters)"
+          placeholder="Initial password (12–72 characters)"
           autoComplete="new-password"
-          minLength={8}
-          maxLength={14}
+          minLength={12}
+          maxLength={72}
           value={form.initialPassword}
           onChange={(event) => updateCreateForm("initialPassword", event.target.value)}
           disabled={isSubmitting}
@@ -495,68 +499,70 @@ export function EmployeeManagement() {
         </div>
       )}
 
-      <h3 className="mt-8 font-display text-3xl">Login activity</h3>
-      {activityError ? (
-        <p className="mt-3 text-sm text-destructive">
-          Activity is unavailable. Apply the standalone employee activity SQL script to enable it.
-        </p>
-      ) : (
-        <>
-          <label className="mt-3 flex w-fit flex-col gap-1 text-sm">
-            <span className="font-mono text-xs uppercase text-muted-foreground">
-              Filter by employee
-            </span>
-            <select
-              aria-label="Filter login activity by employee"
-              className="h-9 rounded-md border border-input bg-card px-3"
-              value={activityUserId}
-              disabled={isLoadingEmployees}
-              onChange={(event) => setActivityUserId(event.target.value)}
-            >
-              <option value="">All employees</option>
-              {employees.map((employee) => (
-                <option key={employee.id} value={employee.id}>
-                  {`${employee.fullName || "Unnamed employee"} — ${employee.email || employee.id}`}
-                </option>
-              ))}
-            </select>
-          </label>
-          {isLoadingActivity ? (
-            <p className="mt-3 text-sm text-muted-foreground">Loading activity…</p>
-          ) : (
-            <div className="mt-3 overflow-x-auto rounded-lg border border-border">
-              <table className="w-full text-sm">
-                <thead className="bg-muted font-mono text-xs uppercase text-muted-foreground">
-                  <tr>
-                    {["Employee", "Email", "Login", "Logout"].map((heading) => (
-                      <th key={heading} className="px-3 py-3 text-left">
-                        {heading}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {activity.map((entry) => (
-                    <tr key={entry.id} className="border-t border-border">
-                      <td className="px-3 py-3">{entry.fullName}</td>
-                      <td className="px-3 py-3">{entry.email || "Email unavailable"}</td>
-                      <td className="px-3 py-3">{formatTime(entry.loginAt)}</td>
-                      <td className="px-3 py-3">{formatTime(entry.logoutAt)}</td>
-                    </tr>
-                  ))}
-                  {activity.length === 0 && (
+      <details className="mt-8" onToggle={(event) => setIsActivityOpen(event.currentTarget.open)}>
+        <summary className="cursor-pointer font-display text-3xl">Login activity</summary>
+        {activityError ? (
+          <p className="mt-3 text-sm text-destructive">
+            Activity is unavailable. Apply the standalone employee activity SQL script to enable it.
+          </p>
+        ) : (
+          <>
+            <label className="mt-3 flex w-fit flex-col gap-1 text-sm">
+              <span className="font-mono text-xs uppercase text-muted-foreground">
+                Filter by employee
+              </span>
+              <select
+                aria-label="Filter login activity by employee"
+                className="h-9 rounded-md border border-input bg-card px-3"
+                value={activityUserId}
+                disabled={isLoadingEmployees}
+                onChange={(event) => setActivityUserId(event.target.value)}
+              >
+                <option value="">All employees</option>
+                {employees.map((employee) => (
+                  <option key={employee.id} value={employee.id}>
+                    {`${employee.fullName || "Unnamed employee"} — ${employee.email || employee.id}`}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {isLoadingActivity ? (
+              <p className="mt-3 text-sm text-muted-foreground">Loading activity…</p>
+            ) : (
+              <div className="mt-3 overflow-x-auto rounded-lg border border-border">
+                <table className="w-full text-sm">
+                  <thead className="bg-muted font-mono text-xs uppercase text-muted-foreground">
                     <tr>
-                      <td colSpan={4} className="px-3 py-6 text-center text-muted-foreground">
-                        No recorded login sessions.
-                      </td>
+                      {["Employee", "Email", "Login", "Logout"].map((heading) => (
+                        <th key={heading} className="px-3 py-3 text-left">
+                          {heading}
+                        </th>
+                      ))}
                     </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </>
-      )}
+                  </thead>
+                  <tbody>
+                    {activity.map((entry) => (
+                      <tr key={entry.id} className="border-t border-border">
+                        <td className="px-3 py-3">{entry.fullName}</td>
+                        <td className="px-3 py-3">{entry.email || "Email unavailable"}</td>
+                        <td className="px-3 py-3">{formatTime(entry.loginAt)}</td>
+                        <td className="px-3 py-3">{formatTime(entry.logoutAt)}</td>
+                      </tr>
+                    ))}
+                    {activity.length === 0 && (
+                      <tr>
+                        <td colSpan={4} className="px-3 py-6 text-center text-muted-foreground">
+                          No recorded login sessions.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>
+        )}
+      </details>
     </section>
   );
 }

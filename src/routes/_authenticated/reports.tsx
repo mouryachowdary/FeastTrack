@@ -3,16 +3,28 @@ import type React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { SiteHeader } from "@/components/site-header";
 import { feastQueryOptions } from "@/components/feast-data";
-import { expectedRefundDate, fmtDate, personRefund, rs, summarizeOrdersByWeek } from "@/lib/feast";
+import {
+  expectedRefundDate,
+  fmtDate,
+  rs,
+  summarizeOrdersByPerson,
+  summarizeOrdersByWeek,
+} from "@/lib/feast";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_authenticated/reports")({
   head: () => ({
     meta: [
       { title: "Reports — FeastTrack" },
-      { name: "description", content: "Weekly and per-person reports of biryani spend and office refunds." },
+      {
+        name: "description",
+        content: "Weekly and per-person reports of biryani spend and office refunds.",
+      },
       { property: "og:title", content: "Reports — FeastTrack" },
-      { property: "og:description", content: "Who paid what, refunds pending and received, week by week." },
+      {
+        property: "og:description",
+        content: "Who paid what, refunds pending and received, week by week.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -26,11 +38,14 @@ function safeCell(c: string | number) {
 }
 
 function downloadCsv(name: string, rows: (string | number)[][]) {
-  const csv = rows.map((r) => r.map((c) => `"${safeCell(c).replace(/"/g, '""')}"`).join(",")).join("\n");
+  const csv = rows
+    .map((r) => r.map((c) => `"${safeCell(c).replace(/"/g, '""')}"`).join(","))
+    .join("\n");
   const a = document.createElement("a");
   const objectUrl = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
   a.href = objectUrl;
-  a.download = name; a.click();
+  a.download = name;
+  a.click();
   window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
 }
 
@@ -40,25 +55,23 @@ function Reports() {
   const body = (() => {
     if (isLoading) return <p className="text-muted-foreground">Loading…</p>;
     if (error || !data) return <p className="text-destructive">Couldn't load reports.</p>;
-    const pendingWeeks = new Set(data.weeks.filter((w) => !w.refund_received).map((w) => w.id));
+    const refundedWeeks = new Set(
+      data.weeks.filter((week) => week.refund_received).map((week) => week.id),
+    );
     const weekTotals = summarizeOrdersByWeek(data.orders);
-    const people = new Map<string, { orders: number; paid: number; refunded: number; pending: number }>();
-    for (const o of data.orders) {
-      const amount = Number(o.amount_paid);
-      const refund = personRefund(amount);
-
-      const p = people.get(o.person) ?? { orders: 0, paid: 0, refunded: 0, pending: 0 };
-      p.orders++;
-      p.paid += amount;
-      if (pendingWeeks.has(o.week_id)) p.pending += refund;
-      else p.refunded += refund;
-      people.set(o.person, p);
-    }
+    const people = summarizeOrdersByPerson(data.orders, refundedWeeks);
     const weekRows = [...data.weeks]
       .sort((a, b) => a.order_date.localeCompare(b.order_date))
       .map((w) => ({ w, ...(weekTotals.get(w.id) ?? { people: 0, paid: 0, due: 0 }) }));
     const personRows = [...people.entries()].sort((a, b) => b[1].paid - a[1].paid);
-    const totals = weekRows.reduce((t, r) => ({ paid: t.paid + r.paid, due: t.due + r.due, pending: t.pending + (r.w.refund_received ? 0 : r.due) }), { paid: 0, due: 0, pending: 0 });
+    const totals = weekRows.reduce(
+      (t, r) => ({
+        paid: t.paid + r.paid,
+        due: t.due + r.due,
+        pending: t.pending + (r.w.refund_received ? 0 : r.due),
+      }),
+      { paid: 0, due: 0, pending: 0 },
+    );
 
     return (
       <>
@@ -68,24 +81,93 @@ function Reports() {
           <Stat label="Refunds still pending" value={rs(totals.pending)} accent />
         </section>
 
-        <Header title="Week by week" onCsv={() => downloadCsv("feasttrack-weeks.csv", [["Thursday", "Vendor", "People", "Bill", "Collected", "Office refund", "Status", "Refund date"], ...weekRows.map((r) => [r.w.order_date, r.w.vendor, r.people, r.w.bill_total, r.paid, r.due, r.w.refund_received ? "Received" : "Pending", r.w.refund_received_on ?? expectedRefundDate(r.w.order_date)])])} />
-        <Table head={["Thursday", "Vendor", "People", "Bill", "Collected", "Office refund", "Status", "Refund date"]}>
+        <Header
+          title="Week by week"
+          onCsv={() =>
+            downloadCsv("feasttrack-weeks.csv", [
+              [
+                "Thursday",
+                "Vendor",
+                "People",
+                "Bill",
+                "Collected",
+                "Office refund",
+                "Status",
+                "Refund date",
+              ],
+              ...weekRows.map((r) => [
+                r.w.order_date,
+                r.w.vendor,
+                r.people,
+                r.w.bill_total,
+                r.paid,
+                r.due,
+                r.w.refund_received ? "Received" : "Pending",
+                r.w.refund_received_on ?? expectedRefundDate(r.w.order_date),
+              ]),
+            ])
+          }
+        />
+        <Table
+          head={[
+            "Thursday",
+            "Vendor",
+            "People",
+            "Bill",
+            "Collected",
+            "Office refund",
+            "Status",
+            "Refund date",
+          ]}
+        >
           {weekRows.map((r) => (
             <tr key={r.w.id} className="border-t border-border">
-              <td className="px-4 py-3 font-medium">{fmtDate(r.w.order_date)}</td><td className="px-4 py-3">{r.w.vendor || "—"}</td><td className="px-4 py-3">{r.people}</td>
-              <td className="px-4 py-3">{rs(Number(r.w.bill_total))}</td><td className="px-4 py-3">{rs(r.paid)}</td><td className="px-4 py-3 text-primary">{rs(r.due)}</td>
-              <td className="px-4 py-3"><span className={`rounded-full px-2 py-0.5 text-xs ${r.w.refund_received ? "bg-accent text-accent-foreground" : "bg-primary text-primary-foreground"}`}>{r.w.refund_received ? "Received" : "Pending"}</span></td>
-              <td className="px-4 py-3">{fmtDate(r.w.refund_received_on ?? expectedRefundDate(r.w.order_date))}{!r.w.refund_received && <span className="text-muted-foreground"> (expected)</span>}</td>
+              <td className="px-4 py-3 font-medium">{fmtDate(r.w.order_date)}</td>
+              <td className="px-4 py-3">{r.w.vendor || "—"}</td>
+              <td className="px-4 py-3">{r.people}</td>
+              <td className="px-4 py-3">{rs(Number(r.w.bill_total))}</td>
+              <td className="px-4 py-3">{rs(r.paid)}</td>
+              <td className="px-4 py-3 text-primary">{rs(r.due)}</td>
+              <td className="px-4 py-3">
+                <span
+                  className={`rounded-full px-2 py-0.5 text-xs ${r.w.refund_received ? "bg-accent text-accent-foreground" : "bg-primary text-primary-foreground"}`}
+                >
+                  {r.w.refund_received ? "Received" : "Pending"}
+                </span>
+              </td>
+              <td className="px-4 py-3">
+                {fmtDate(r.w.refund_received_on ?? expectedRefundDate(r.w.order_date))}
+                {!r.w.refund_received && <span className="text-muted-foreground"> (expected)</span>}
+              </td>
             </tr>
           ))}
         </Table>
 
-        <Header title="Per person" onCsv={() => downloadCsv("feasttrack-people.csv", [["Person", "Orders", "Paid", "Refunded", "Refund pending", "Own cost"], ...personRows.map(([n, p]) => [n, p.orders, p.paid, p.refunded, p.pending, p.paid - p.refunded - p.pending])])} />
+        <Header
+          title="Per person"
+          onCsv={() =>
+            downloadCsv("feasttrack-people.csv", [
+              ["Person", "Orders", "Paid", "Refunded", "Refund pending", "Own cost"],
+              ...personRows.map(([n, p]) => [
+                n,
+                p.orders,
+                p.paid,
+                p.refunded,
+                p.pending,
+                p.paid - p.refunded - p.pending,
+              ]),
+            ])
+          }
+        />
         <Table head={["Person", "Orders", "Paid", "Refunded", "Refund pending", "Own cost"]}>
           {personRows.map(([n, p]) => (
             <tr key={n} className="border-t border-border">
-              <td className="px-4 py-3 font-medium">{n}</td><td className="px-4 py-3">{p.orders}</td><td className="px-4 py-3">{rs(p.paid)}</td>
-              <td className="px-4 py-3">{rs(p.refunded)}</td><td className="px-4 py-3 text-primary">{rs(p.pending)}</td><td className="px-4 py-3">{rs(p.paid - p.refunded - p.pending)}</td>
+              <td className="px-4 py-3 font-medium">{n}</td>
+              <td className="px-4 py-3">{p.orders}</td>
+              <td className="px-4 py-3">{rs(p.paid)}</td>
+              <td className="px-4 py-3">{rs(p.refunded)}</td>
+              <td className="px-4 py-3 text-primary">{rs(p.pending)}</td>
+              <td className="px-4 py-3">{rs(p.paid - p.refunded - p.pending)}</td>
             </tr>
           ))}
         </Table>
@@ -134,7 +216,13 @@ function Table({ head, children }: { head: string[]; children: React.ReactNode }
     <div className="reports-table mt-4 overflow-x-auto rounded-xl border border-border bg-card">
       <table className="reports-data-table w-full text-sm">
         <thead className="bg-muted font-mono text-xs uppercase text-muted-foreground">
-          <tr>{head.map((h) => <th key={h} className="px-4 py-3 text-left">{h}</th>)}</tr>
+          <tr>
+            {head.map((h) => (
+              <th key={h} className="px-4 py-3 text-left">
+                {h}
+              </th>
+            ))}
+          </tr>
         </thead>
         <tbody>{children}</tbody>
       </table>
@@ -142,5 +230,10 @@ function Table({ head, children }: { head: string[]; children: React.ReactNode }
   );
 }
 function Stat({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
-  return <div className="reports-stat rounded-xl border border-border bg-card p-4"><div className={`font-display text-4xl ${accent ? "text-primary" : ""}`}>{value}</div><div className="font-mono text-xs uppercase text-muted-foreground">{label}</div></div>;
+  return (
+    <div className="reports-stat rounded-xl border border-border bg-card p-4">
+      <div className={`font-display text-4xl ${accent ? "text-primary" : ""}`}>{value}</div>
+      <div className="font-mono text-xs uppercase text-muted-foreground">{label}</div>
+    </div>
+  );
 }

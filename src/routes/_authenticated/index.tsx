@@ -33,9 +33,15 @@ export const Route = createFileRoute("/_authenticated/")({
   head: () => ({
     meta: [
       { title: "FeastTrack — This week's order" },
-      { name: "description", content: "Add and edit this Thursday's biryani order and track the ₹160 office refund." },
+      {
+        name: "description",
+        content: "Add and edit this Thursday's biryani order and track the ₹160 office refund.",
+      },
       { property: "og:title", content: "FeastTrack — This week's order" },
-      { property: "og:description", content: "Who's eating what this Thursday, and what's coming back from the office." },
+      {
+        property: "og:description",
+        content: "Who's eating what this Thursday, and what's coming back from the office.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -73,10 +79,7 @@ function Index() {
     [data?.orders, weekId],
   );
   const ordersByPerson = useMemo(() => groupOrdersByPerson(orders, CREW), [orders]);
-  const orderProgress = useMemo(
-    () => summarizeOrderProgress(orders),
-    [orders],
-  );
+  const orderProgress = useMemo(() => summarizeOrderProgress(orders), [orders]);
   const orderSummary = useMemo(() => summarizeOrdersByItem(orders), [orders]);
   const paidTotal = useMemo(
     () => orders.reduce((sum, order) => sum + Number(order.amount_paid), 0),
@@ -85,7 +88,8 @@ function Index() {
   const due = useMemo(() => officeDue(orders), [orders]);
 
   useEffect(() => {
-    if (data && !data.weeks.find((w) => w.id === weekId) && data.weeks[0]) setWeekId(data.weeks[0].id);
+    if (data && !data.weeks.find((w) => w.id === weekId) && data.weeks[0])
+      setWeekId(data.weeks[0].id);
   }, [data, weekId]);
 
   useEffect(() => {
@@ -96,8 +100,18 @@ function Index() {
   const [newDate, setNewDate] = useState(nextThursday());
   const isNewDateThursday = isThursdayDate(newDate);
 
-  if (isLoading) return <Shell><p className="text-muted-foreground">Loading…</p></Shell>;
-  if (error || !data) return <Shell><p className="text-destructive">Couldn't load orders. Try refreshing.</p></Shell>;
+  if (isLoading)
+    return (
+      <Shell>
+        <p className="text-muted-foreground">Loading…</p>
+      </Shell>
+    );
+  if (error || !data)
+    return (
+      <Shell>
+        <p className="text-destructive">Couldn't load orders. Try refreshing.</p>
+      </Shell>
+    );
 
   const week = data.weeks.find((w) => w.id === weekId);
 
@@ -194,14 +208,26 @@ function Index() {
     <Shell>
       <section className="flex flex-wrap items-end gap-3">
         <label className="text-sm">
-          <span className="mb-1 block font-mono text-xs uppercase text-muted-foreground">Thursday</span>
-          <select className="h-9 rounded-md border border-input bg-card px-3" value={weekId} onChange={(e) => setWeekId(e.target.value)}>
-            {data.weeks.map((w) => <option key={w.id} value={w.id}>{fmtDate(w.order_date)}</option>)}
+          <span className="mb-1 block font-mono text-xs uppercase text-muted-foreground">
+            Thursday
+          </span>
+          <select
+            className="h-9 rounded-md border border-input bg-card px-3"
+            value={weekId}
+            onChange={(e) => setWeekId(e.target.value)}
+          >
+            {data.weeks.map((w) => (
+              <option key={w.id} value={w.id}>
+                {fmtDate(w.order_date)}
+              </option>
+            ))}
           </select>
         </label>
         <div className="ml-auto flex flex-wrap items-end gap-2">
           <label className="text-sm">
-            <span className="mb-1 block font-mono text-xs uppercase text-muted-foreground">New Thursday</span>
+            <span className="mb-1 block font-mono text-xs uppercase text-muted-foreground">
+              New Thursday
+            </span>
             <Input
               type="date"
               value={newDate}
@@ -215,7 +241,11 @@ function Index() {
             {isCreatingWeek ? "Adding…" : "+ New Thursday"}
           </Button>
           {!isNewDateThursday && (
-            <p id="new-week-date-warning" className="w-full text-right text-sm text-destructive" role="alert">
+            <p
+              id="new-week-date-warning"
+              className="w-full text-right text-sm text-destructive"
+              role="alert"
+            >
               Choose a Thursday. Other weekdays cannot be added.
             </p>
           )}
@@ -225,63 +255,184 @@ function Index() {
       {week && (
         <>
           <section className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Stat
-              label="People with orders"
-              value={String(orderProgress.orderedPeople)}
-            />
+            <Stat label="People with orders" value={String(orderProgress.orderedPeople)} />
             <Stat label="Paid by everyone" value={rs(paidTotal)} />
             <Stat label={`Office refund (${rs(REFUND_PER_PERSON)}/person)`} value={rs(due)} />
-            <Stat label={week.refund_received ? "Refund received" : "Refund expected by"} value={fmtDate(week.refund_received_on ?? expectedRefundDate(week.order_date))} accent={!week.refund_received} />
+            <Stat
+              label={week.refund_received ? "Refund received" : "Refund expected by"}
+              value={fmtDate(week.refund_received_on ?? expectedRefundDate(week.order_date))}
+              accent={!week.refund_received}
+            />
           </section>
 
           <section className="mt-6 flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card p-4">
-            <label className="text-sm"><span className="mb-1 block font-mono text-xs uppercase text-muted-foreground">Vendor</span>
-              <Input key={week.id + "v"} defaultValue={week.vendor} placeholder="Restaurant name" className="w-44" onBlur={(e) => e.target.value !== week.vendor && run(supabase.from("weeks").update({ vendor: e.target.value }).eq("id", week.id))} /></label>
-            <label className="text-sm"><span className="mb-1 block font-mono text-xs uppercase text-muted-foreground">Total bill</span>
-              <Input key={week.id + "b"} type="number" defaultValue={week.bill_total} className="w-32" onBlur={(e) => run(supabase.from("weeks").update({ bill_total: Number(e.target.value) }).eq("id", week.id))} /></label>
-            <label className="text-sm"><span className="mb-1 block font-mono text-xs uppercase text-muted-foreground">Paid upfront by</span>
-              <Input key={week.id + "p"} defaultValue={week.paid_by} className="w-40" onBlur={(e) => run(supabase.from("weeks").update({ paid_by: e.target.value }).eq("id", week.id))} /></label>
+            <label className="text-sm">
+              <span className="mb-1 block font-mono text-xs uppercase text-muted-foreground">
+                Vendor
+              </span>
+              <Input
+                key={week.id + "v"}
+                defaultValue={week.vendor}
+                placeholder="Restaurant name"
+                className="w-44"
+                onBlur={(e) =>
+                  e.target.value !== week.vendor &&
+                  run(supabase.from("weeks").update({ vendor: e.target.value }).eq("id", week.id))
+                }
+              />
+            </label>
+            <label className="text-sm">
+              <span className="mb-1 block font-mono text-xs uppercase text-muted-foreground">
+                Total bill
+              </span>
+              <Input
+                key={week.id + "b"}
+                type="number"
+                defaultValue={week.bill_total}
+                className="w-32"
+                onBlur={(e) =>
+                  run(
+                    supabase
+                      .from("weeks")
+                      .update({ bill_total: Number(e.target.value) })
+                      .eq("id", week.id),
+                  )
+                }
+              />
+            </label>
+            <label className="text-sm">
+              <span className="mb-1 block font-mono text-xs uppercase text-muted-foreground">
+                Paid upfront by
+              </span>
+              <Input
+                key={week.id + "p"}
+                defaultValue={week.paid_by}
+                className="w-40"
+                onBlur={(e) =>
+                  run(supabase.from("weeks").update({ paid_by: e.target.value }).eq("id", week.id))
+                }
+              />
+            </label>
             <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={week.refund_received} onChange={(e) => run(supabase.from("weeks").update({ refund_received: e.target.checked, refund_received_on: e.target.checked ? new Date().toISOString().slice(0, 10) : null }).eq("id", week.id), e.target.checked ? "Marked refund as received" : undefined)} className="size-4 accent-[var(--primary)]" />
+              <input
+                type="checkbox"
+                checked={week.refund_received}
+                onChange={(e) =>
+                  run(
+                    supabase
+                      .from("weeks")
+                      .update({
+                        refund_received: e.target.checked,
+                        refund_received_on: e.target.checked
+                          ? new Date().toISOString().slice(0, 10)
+                          : null,
+                      })
+                      .eq("id", week.id),
+                    e.target.checked ? "Marked refund as received" : undefined,
+                  )
+                }
+                className="size-4 accent-[var(--primary)]"
+              />
               Office refund received
             </label>
-            {week.bill_total > 0 && <p className="ml-auto text-sm text-muted-foreground">Bill vs collected: <b className="text-foreground">{rs(paidTotal - Number(week.bill_total))}</b></p>}
+            {week.bill_total > 0 && (
+              <p className="ml-auto text-sm text-muted-foreground">
+                Bill vs collected:{" "}
+                <b className="text-foreground">{rs(paidTotal - Number(week.bill_total))}</b>
+              </p>
+            )}
           </section>
 
           <section className="mt-6 rounded-xl border border-border bg-card">
-            <form className="flex flex-wrap items-end gap-3 border-b border-border p-4" onSubmit={(event) => void addOrder(event)}>
-              <label className="text-sm"><span className="mb-1 block font-mono text-xs uppercase text-muted-foreground">Person</span>
-                <select className="h-9 rounded-md border border-input bg-card px-3" value={form.person} onChange={(e) => setForm({ ...form, person: e.target.value })} disabled={!canEditOrders}>
-                  {CREW.map((c) => <option key={c} value={c}>{c}</option>)}
-                </select></label>
-              <label className="text-sm"><span className="mb-1 block font-mono text-xs uppercase text-muted-foreground">Biryani</span>
-                <select className="h-9 rounded-md border border-input bg-card px-3" value={form.item} onChange={(e) => { const item = e.target.value; const pr = week.prices?.[item]; setForm({ ...form, item, amount: pr != null ? String(pr) : form.amount }); }} disabled={!canEditOrders}>
+            <form
+              className="flex flex-wrap items-end gap-3 border-b border-border p-4"
+              onSubmit={(event) => void addOrder(event)}
+            >
+              <label className="text-sm">
+                <span className="mb-1 block font-mono text-xs uppercase text-muted-foreground">
+                  Person
+                </span>
+                <select
+                  className="h-9 rounded-md border border-input bg-card px-3"
+                  value={form.person}
+                  onChange={(e) => setForm({ ...form, person: e.target.value })}
+                  disabled={!canEditOrders}
+                >
+                  {CREW.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-sm">
+                <span className="mb-1 block font-mono text-xs uppercase text-muted-foreground">
+                  Biryani
+                </span>
+                <select
+                  className="h-9 rounded-md border border-input bg-card px-3"
+                  value={form.item}
+                  onChange={(e) => {
+                    const item = e.target.value;
+                    const pr = week.prices?.[item];
+                    setForm({ ...form, item, amount: pr != null ? String(pr) : form.amount });
+                  }}
+                  disabled={!canEditOrders}
+                >
                   {BIRYANI_CATEGORIES.map((category) => (
                     <optgroup key={category.label} label={category.label}>
-                      {category.items.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+                      {category.items.map((item) => (
+                        <option key={item.value} value={item.value}>
+                          {item.label}
+                        </option>
+                      ))}
                     </optgroup>
                   ))}
-                </select></label>
-              <label className="text-sm"><span className="mb-1 block font-mono text-xs uppercase text-muted-foreground">Paid (₹)</span>
-                <Input type="number" min={0} value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} className="w-28" disabled={!canEditOrders} /></label>
+                </select>
+              </label>
+              <label className="text-sm">
+                <span className="mb-1 block font-mono text-xs uppercase text-muted-foreground">
+                  Paid (₹)
+                </span>
+                <Input
+                  type="number"
+                  min={0}
+                  value={form.amount}
+                  onChange={(e) => setForm({ ...form, amount: e.target.value })}
+                  className="w-28"
+                  disabled={!canEditOrders}
+                />
+              </label>
               <Button type="submit" disabled={isAddingOrder || !canEditOrders}>
                 {isAddingOrder ? "Adding…" : "Add order"}
               </Button>
             </form>
             {submissionQuery.isError && (
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-destructive/30 bg-destructive/5 px-4 py-3 text-sm" role="alert">
+              <div
+                className="flex flex-wrap items-center justify-between gap-3 border-b border-destructive/30 bg-destructive/5 px-4 py-3 text-sm"
+                role="alert"
+              >
                 <span>
-                  {submissionQuery.error instanceof Error && submissionQuery.error.message.includes("(HTTP 404)")
+                  {submissionQuery.error instanceof Error &&
+                  submissionQuery.error.message.includes("(HTTP 404)")
                     ? "Order-submission setup is missing. Run supabase/sql/order_submission_setup.sql in Supabase, then retry."
                     : "Could not verify this week's submission status. Submitting is unavailable; check the connection and retry."}
                 </span>
-                <Button type="button" variant="outline" size="sm" onClick={() => void submissionQuery.refetch()}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void submissionQuery.refetch()}
+                >
                   Retry status check
                 </Button>
               </div>
             )}
             {isWeekSubmitted && (
-              <p className="border-b border-border bg-muted/30 px-4 py-3 text-sm font-medium text-primary" role="status">
+              <p
+                className="border-b border-border bg-muted/30 px-4 py-3 text-sm font-medium text-primary"
+                role="status"
+              >
                 Orders submitted for {fmtDate(week.order_date)}.
                 {isAdmin && " Admins can edit and resubmit."}
                 {!isAdmin && " Orders are locked."}
@@ -295,7 +446,8 @@ function Index() {
               <div>
                 <p className="font-medium">Person-wise order progress</p>
                 <p className="text-sm text-muted-foreground">
-                  {orderProgress.orderedPeople} {orderProgress.orderedPeople === 1 ? "person" : "people"} with orders
+                  {orderProgress.orderedPeople}{" "}
+                  {orderProgress.orderedPeople === 1 ? "person" : "people"} with orders
                 </p>
               </div>
               <p className="font-semibold text-primary">
@@ -305,7 +457,13 @@ function Index() {
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="bg-muted font-mono text-xs uppercase text-muted-foreground">
-                  <tr>{["Person", "Biryani", "Paid", "Refund", "Own cost", ""].map((h) => <th key={h} className="px-4 py-3 text-left">{h}</th>)}</tr>
+                  <tr>
+                    {["Person", "Biryani", "Paid", "Refund", "Own cost", ""].map((h) => (
+                      <th key={h} className="px-4 py-3 text-left">
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
                 </thead>
                 <tbody>
                   {ordersByPerson.length === 0 && (
@@ -328,8 +486,8 @@ function Index() {
                                 ({menuItem.category})
                               </span>
                             )}
-                            {canEditOrders && (
-                              editingOrderId === o.id ? (
+                            {canEditOrders &&
+                              (editingOrderId === o.id ? (
                                 <>
                                   <select
                                     aria-label={`Choose biryani for ${o.person}`}
@@ -342,9 +500,7 @@ function Index() {
                                         supabase
                                           .from("orders")
                                           .update(
-                                            price != null
-                                              ? { item, amount_paid: price }
-                                              : { item },
+                                            price != null ? { item, amount_paid: price } : { item },
                                           )
                                           .eq("id", o.id),
                                       ).then((saved) => {
@@ -385,8 +541,7 @@ function Index() {
                                 >
                                   Change
                                 </Button>
-                              )
-                            )}
+                              ))}
                           </td>
                           <td className="px-4 py-2">
                             <Input
@@ -419,10 +574,7 @@ function Index() {
                               aria-label={`Remove ${o.person}`}
                               disabled={!canEditOrders}
                               onClick={() =>
-                                run(
-                                  supabase.from("orders").delete().eq("id", o.id),
-                                  "Removed",
-                                )
+                                run(supabase.from("orders").delete().eq("id", o.id), "Removed")
                               }
                             >
                               <Trash2 />
@@ -436,7 +588,10 @@ function Index() {
               </table>
             </div>
             {isWeekSubmitted && (
-              <section className="border-t border-border p-4" aria-labelledby="submitted-order-summary">
+              <section
+                className="border-t border-border p-4"
+                aria-labelledby="submitted-order-summary"
+              >
                 <h3 id="submitted-order-summary" className="font-display text-xl">
                   Order summary for {fmtDate(week.order_date)}
                 </h3>
@@ -461,12 +616,19 @@ function Index() {
                   onClick={() => void submitOrders()}
                   disabled={!orders.length || !canSubmitOrders || isSubmittingWeek}
                 >
-                  {isSubmittingWeek ? "Submitting…" : isWeekSubmitted ? "Resubmit order" : "Submit order"}
+                  {isSubmittingWeek
+                    ? "Submitting…"
+                    : isWeekSubmitted
+                      ? "Resubmit order"
+                      : "Submit order"}
                 </Button>
               </div>
             )}
           </section>
-          <p className="mt-4 text-sm text-muted-foreground">Everyone pays the full amount upfront. The office refunds only {rs(REFUND_PER_PERSON)} per person, paid every two weeks — it arrives in the 3rd week after the order.</p>
+          <p className="mt-4 text-sm text-muted-foreground">
+            Everyone pays the full amount upfront. The office refunds only {rs(REFUND_PER_PERSON)}{" "}
+            per person, paid every two weeks — it arrives in the 3rd week after the order.
+          </p>
         </>
       )}
     </Shell>
@@ -486,5 +648,10 @@ function Shell({ children }: { children: React.ReactNode }) {
   );
 }
 function Stat({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
-  return <div className="rounded-xl border border-border bg-card p-4"><div className={`font-display text-4xl ${accent ? "text-primary" : ""}`}>{value}</div><div className="font-mono text-xs uppercase text-muted-foreground">{label}</div></div>;
+  return (
+    <div className="rounded-xl border border-border bg-card p-4">
+      <div className={`font-display text-4xl ${accent ? "text-primary" : ""}`}>{value}</div>
+      <div className="font-mono text-xs uppercase text-muted-foreground">{label}</div>
+    </div>
+  );
 }
