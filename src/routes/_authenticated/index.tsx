@@ -107,7 +107,7 @@ function Index() {
     setEditingOrderId(null);
   }, [weekId]);
 
-  const [form, setForm] = useState({ person: CREW[0]!, item: ITEMS[0]!.value, amount: "200" });
+  const [form, setForm] = useState({ person: CREW[0]!, item: ITEMS[0]!.value, amount: "0" });
   const [newDate, setNewDate] = useState(nextThursday());
   const isNewDateThursday = isThursdayDate(newDate);
 
@@ -179,7 +179,7 @@ function Index() {
     if (isAddingOrder || !week || !canEditOrders) return;
     setIsAddingOrder(true);
     try {
-      await run(
+      const saved = await run(
         supabase.from("orders").insert({
           week_id: week.id,
           person: form.person.trim(),
@@ -188,6 +188,7 @@ function Index() {
         }),
         "Order added",
       );
+      if (saved) setForm((current) => ({ ...current, amount: "0" }));
     } catch (error) {
       console.error("Could not add order", error);
       toast.error("Couldn't add order. Check your connection and try again.");
@@ -383,11 +384,7 @@ function Index() {
                 <select
                   className="h-9 rounded-md border border-input bg-card px-3"
                   value={form.item}
-                  onChange={(e) => {
-                    const item = e.target.value;
-                    const pr = week.prices?.[item];
-                    setForm({ ...form, item, amount: pr != null ? String(pr) : form.amount });
-                  }}
+                  onChange={(e) => setForm({ ...form, item: e.target.value })}
                   disabled={!canEditOrders}
                 >
                   {BIRYANI_CATEGORIES.map((category) => (
